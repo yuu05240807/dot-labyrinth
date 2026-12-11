@@ -1,0 +1,225 @@
+:root {
+  --bg: #14121c;
+  --panel: #1f1c2b;
+  --line: #3a3550;
+  --text: #ece7f5;
+  --muted: #a49cb8;
+  --accent: #e8b84a;
+  --accent-dark: #8a6414;
+  --button: #2d2940;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+}
+
+body { overscroll-behavior: none; }
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+[hidden] { display: none !important; }
+
+#app {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 8px;
+}
+
+/* ---------- S-01 タイトル ---------- */
+#screen-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: calc(100vh - 16px);
+  text-align: center;
+}
+
+.logo {
+  margin: 0;
+  font-size: clamp(40px, 11vw, 72px);
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  text-shadow: 4px 4px 0 #5a3d0a;
+}
+
+.tagline { margin: 0; color: var(--muted); }
+
+.title-art { display: flex; gap: 24px; }
+.title-art canvas { image-rendering: pixelated; width: 64px; height: 64px; }
+
+.btn-primary {
+  font-size: 22px;
+  font-weight: bold;
+  padding: 12px 44px;
+  background: var(--accent);
+  color: #1b1408;
+  border: none;
+  border-radius: 8px;
+  box-shadow: 0 4px 0 var(--accent-dark);
+}
+.btn-primary:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--accent-dark); }
+
+.howto {
+  width: 100%;
+  max-width: 420px;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 14px;
+}
+.howto h2 { font-size: 15px; margin: 4px 0; color: var(--accent); }
+.howto ul { margin: 4px 0; padding-left: 18px; line-height: 1.6; }
+
+/* ---------- S-02 ゲーム ---------- */
+.game-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "hud" "map" "messages" "controls";
+  gap: 8px;
+}
+
+.hud {
+  grid-area: hud;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-weight: bold;
+}
+.hud-floor { color: var(--accent); white-space: nowrap; }
+.hud-hp { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hpbar { flex: 1; height: 10px; background: #000; border-radius: 5px; overflow: hidden; }
+#hud-hpbar { height: 100%; width: 100%; background: #4cc36a; }
+
+.map-area { grid-area: map; }
+#map {
+  display: block;
+  width: 100%;
+  max-width: max(220px, calc((100vh - 400px) * 240 / 176));
+  height: auto;
+  margin: 0 auto;
+  aspect-ratio: 240 / 176;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  background: #000;
+  border: 2px solid var(--line);
+  border-radius: 4px;
+}
+
+.messages {
+  grid-area: messages;
+  list-style: none;
+  margin: 0;
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  height: calc(4 * 1.5em + 14px);
+  overflow: hidden;
+}
+
+.controls {
+  grid-area: controls;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+}
+
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 56px);
+  grid-template-rows: repeat(3, 52px);
+  gap: 6px;
+}
+.dpad button, .btn-descend {
+  background: var(--button);
+  border: 2px solid #4a4466;
+  border-radius: 10px;
+  font-size: 22px;
+}
+.dpad button:active, .btn-descend:active { background: #443d60; }
+.dpad .up { grid-column: 2; grid-row: 1; }
+.dpad .left { grid-column: 1; grid-row: 2; }
+.dpad .wait { grid-column: 2; grid-row: 2; font-size: 14px; }
+.dpad .right { grid-column: 3; grid-row: 2; }
+.dpad .down { grid-column: 2; grid-row: 3; }
+
+.btn-descend { width: 84px; height: 110px; font-size: 16px; font-weight: bold; color: var(--muted); }
+.btn-descend.ready {
+  background: var(--accent);
+  border-color: #fff3c4;
+  color: #1b1408;
+  animation: pulse 1s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% { box-shadow: 0 0 14px 2px rgba(232, 184, 74, 0.7); }
+}
+
+/* ---------- S-03 ゲームオーバー ---------- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.75);
+  padding: 16px;
+}
+.overlay-panel {
+  background: var(--panel);
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 20px 28px;
+  text-align: center;
+  min-width: 260px;
+}
+.overlay-panel h2 { margin: 0 0 12px; color: #e5484d; font-size: 26px; }
+.result {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 6px 16px;
+  margin: 0 0 18px;
+  text-align: left;
+}
+.result dt { color: var(--muted); }
+.result dd { margin: 0; font-weight: bold; font-variant-numeric: tabular-nums; }
+
+/* ---------- PC（横に広い画面） ---------- */
+@media (min-width: 900px) {
+  .game-layout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      "map hud"
+      "map messages"
+      "map controls";
+    align-items: start;
+  }
+  #map { max-width: calc((100vh - 24px) * 240 / 176); }
+  .controls { justify-content: flex-start; }
+}

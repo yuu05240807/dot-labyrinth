@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14121c">
+  <title>ドット迷宮</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main id="app">
+    <!-- S-01 タイトル画面 -->
+    <section id="screen-title" class="screen">
+      <h1 class="logo">ドット迷宮</h1>
+      <p class="tagline">降りるたびに形が変わる地下迷宮へ</p>
+      <div id="title-art" class="title-art" aria-hidden="true"></div>
+      <button id="btn-start" class="btn-primary" type="button" data-cmd="confirm">はじめる</button>
+      <div class="howto">
+        <h2>あそびかた</h2>
+        <ul>
+          <li>矢印キー・WASD・画面の ▲▼◀▶ で移動。敵に向かって進むと攻撃</li>
+          <li>Space・［待つ］でその場で1ターン待つ</li>
+          <li>階段の上で Enter・［降りる］で下の階へ</li>
+          <li>HP が 0 になると冒険はおしまい</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- S-02 ゲーム画面 -->
+    <section id="screen-game" class="screen" hidden>
+      <div class="game-layout">
+        <div class="hud">
+          <span id="hud-floor" class="hud-floor">地下1階</span>
+          <span id="hud-hp" class="hud-hp">HP 30/30</span>
+          <div class="hpbar"><div id="hud-hpbar"></div></div>
+        </div>
+        <div class="map-area">
+          <canvas id="map" width="240" height="176" aria-label="ダンジョンのマップ"></canvas>
+        </div>
+        <ul id="messages" class="messages" aria-live="polite"></ul>
+        <div class="controls">
+          <div class="dpad">
+            <button type="button" class="up" data-cmd="up" aria-label="上">▲</button>
+            <button type="button" class="left" data-cmd="left" aria-label="左">◀</button>
+            <button type="button" class="wait" data-cmd="wait">待つ</button>
+            <button type="button" class="right" data-cmd="right" aria-label="右">▶</button>
+            <button type="button" class="down" data-cmd="down" aria-label="下">▼</button>
+          </div>
+          <button id="btn-descend" type="button" class="btn-descend" data-cmd="descend">降りる</button>
+        </div>
+      </div>
+
+      <!-- S-03 ゲームオーバー画面 -->
+      <div id="screen-gameover" class="overlay" hidden>
+        <div class="overlay-panel">
+          <h2>あなたは倒れた</h2>
+          <dl class="result">
+            <dt>到達した階</dt><dd id="go-floor"></dd>
+            <dt>倒した敵</dt><dd id="go-kills"></dd>
+            <dt>ターン数</dt><dd id="go-turns"></dd>
+            <dt>シード</dt><dd id="go-seed"></dd>
+          </dl>
+          <button id="btn-retry" class="btn-primary" type="button" data-cmd="confirm">もう一度</button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="js/ui/main.js"></script>
+</body>
+</html>
