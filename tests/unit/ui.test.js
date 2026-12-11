@@ -1,0 +1,143 @@
+import { describe, test, assert } from '../lib/runner.js';
+import { keyToCommand, commandToAction } from '../../src/js/ui/input.js';
+import { SPRITES, validateSprite, createSpriteCanvas, SPRITE_SIZE } from '../../src/js/ui/sprites.js';
+import { computeCamera, createRenderer, VIEW_COLS, VIEW_ROWS, TILE_PX } from '../../src/js/ui/render.js';
+import { formatFloor, hpColor, createHud } from '../../src/js/ui/hud.js';
+import { createGame } from '../../src/js/core/game.js';
+import { makeState } from '../lib/helpers.js';
+
+function pixel(canvas, x, y) {
+  const d = canvas.getContext('2d').getImageData(x, y, 1, 1).data;
+  return [d[0], d[1], d[2], d[3]];
+}
+
+describe('ui', () => {
+  test('UT-UI-01 キーと操作名の対応（矢印、WASD、Space、.、>、Enter）', () => {
+    const table = {
+      ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down',
+      ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right',
+      ' ': 'wait', '.': 'wait', '>': 'descend', Enter: 'confirm',
+    };
+    for (const [k, v] of Object.entries(table)) assert.equal(keyToCommand(k), v, k);
+    for (const k of ['x', 'Escape', 'Tab', 'toString', '']) assert.equal(keyToCommand(k), null, k);
+  });
+
+  test('UT-UI-02 操作名から Action への変換', () => {
+    assert.deepEqual(commandToAction('up'), { type: 'move', dx: 0, dy: -1 });
+    assert.deepEqual(commandToAction('down'), { type: 'move', dx: 0, dy: 1 });
+    assert.deepEqual(commandToAction('left'), { type: 'move', dx: -1, dy: 0 });
+    assert.deepEqual(commandToAction('right'), { type: 'move', dx: 1, dy: 0 });
+    assert.deepEqual(commandToAction('wait'), { type: 'wait' });
+    assert.deepEqual(commandToAction('descend'), { type: 'descend' });
+    assert.deepEqual(commandToAction('confirm'), { type: 'descend' });
+    assert.equal(commandToAction('jump'), null);
+  });
+
+  test('UT-UI-03 ドット絵データは5種類あり、すべて 8×8 で色がパレットにある', () => {
+    assert.deepEqual(Object.keys(SPRITES).sort(), ['floor', 'hero', 'shadowRat', 'stairs', 'wall']);
+    for (const [name, sp] of Object.entries(SPRITES)) {
+      assert.deepEqual(validateSprite(sp), [], name);
+      for (const c of Object.values(sp.palette)) assert.ok(/^#[0-9a-f]{6}$/i.test(c), `${name} ${c}`);
+    }
+    assert.ok(validateSprite({ palette: {}, rows: ['x'] }).length > 0, '壊れたデータを検出できる');
+  });
+
+  test('UT-UI-04 スプライトの Canvas 化：色が描かれ、透明部分は透明、暗い版は暗い', () => {
+    const c = createSpriteCanvas(document, SPRITES.hero, 2);
+    assert.equal(c.width, SPRITE_SIZE * 2);
+    // hero の (2,0) は 'h'＝#3fa34d、(0,0) は透明
+    assert.deepEqual(pixel(c, 2 * 2, 0), [0x3f, 0xa3, 0x4d, 255]);
+    assert.equal(pixel(c, 0, 0)[3], 0);
+    const dark = createSpriteCanvas(document, SPRITES.hero, 2, 0.6);
+    const p = pixel(dark, 4, 0);
+    assert.ok(p[1] < 0xa3 * 0.6, `暗い版の緑 ${p[1]}`);
+    assert.equal(pixel(dark, 0, 0)[3], 0, '暗い版でも透明部分は透明');
+  });
+
+  test('UT-UI-05 カメラは主人公を中心にし、マップの端では内側に寄せる', () => {
+    assert.deepEqual(computeCamera(20, 15, 40, 30), { x0: 13, y0: 10 });
+    assert.deepEqual(computeCamera(1, 1, 40, 30), { x0: 0, y0: 0 });
+    assert.deepEqual(computeCamera(39, 29, 40, 30), { x0: 40 - VIEW_COLS, y0: 30 - VIEW_ROWS });
+  });
+
+  test('UT-UI-06 階数の表記と HP の色', () => {
+    assert.equal(formatFloor(1), '地下1階');
+    assert.equal(formatFloor(12), '地下12階');
+    assert.equal(hpColor(30, 30), '#4cc36a');
+    assert.equal(hpColor(15, 30), '#e6c440');
+    assert.equal(hpColor(8, 30), '#e6c440');
+    assert.equal(hpColor(7, 30), '#e5484d');
+    assert.equal(hpColor(0, 30), '#e5484d');
+  });
+
+  test('UT-UI-07 描画：主人公のマスに主人公、見ていないマスは黒、見たマスは暗く描く', () => {
+    const rows = ['#########################', '#@......................#', '#########################'];
+    const s = makeState(rows);
+    const canvas = document.createElement('canvas');
+    const r = createRenderer(canvas);
+    assert.equal(canvas.width, VIEW_COLS * TILE_PX);
+    assert.equal(canvas.height, VIEW_ROWS * TILE_PX);
+    r.draw(s);
+    // カメラは (0,0)。主人公 (1,1) の hero (2,0)＝フードの緑
+    assert.deepEqual(pixel(canvas, 1 * TILE_PX + 4, 1 * TILE_PX), [0x3f, 0xa3, 0x4d, 255]);
+    // 見ていないマス (14,1) は黒
+    assert.deepEqual(pixel(canvas, 14 * TILE_PX + 8, 1 * TILE_PX + 8), [0, 0, 0, 255]);
+    // 見えている床 (7,1)（視界の端）の左上ドット
+    assert.equal(s.visible[1 * s.map.width + 7], 1);
+    const lit = pixel(canvas, 7 * TILE_PX, 1 * TILE_PX);
+    assert.deepEqual(lit, [0x34, 0x34, 0x3f, 255]);
+    // 主人公を右へ動かし、(7,1) を「見たが今は見えない」にする（表示範囲の中に残る位置）
+    s.player.x = 13;
+    s.visible = new Uint8Array(s.visible.length);
+    s.visible[1 * s.map.width + 13] = 1;
+    r.draw(s);
+    const cam = computeCamera(13, 1, s.map.width, s.map.height);
+    assert.ok(7 - cam.x0 >= 0, 'テストの前提：(7,1) が表示範囲の中');
+    const dim = pixel(canvas, (7 - cam.x0) * TILE_PX, (1 - cam.y0) * TILE_PX);
+    assert.ok(dim[0] < lit[0] && dim[0] > 0, `暗い床 ${dim}`);
+  });
+
+  test('UT-UI-08 描画：見えない場所の敵は描かず、見える場所の敵は描く', () => {
+    const s = makeState(['#########', '#@..r...#', '#########']);
+    const canvas = document.createElement('canvas');
+    const r = createRenderer(canvas);
+    const ratPx = () => pixel(canvas, 4 * TILE_PX + 2 * 2, 1 * TILE_PX + 2 * 3); // shadowRat (2,3)＝'k'
+    r.draw(s);
+    assert.deepEqual(ratPx(), [0x4b, 0x34, 0x70, 255]);
+    s.visible[1 * s.map.width + 4] = 0;
+    r.draw(s);
+    assert.notEqual(ratPx().join(), [0x4b, 0x34, 0x70, 255].join());
+  });
+
+  test('UT-UI-09 HUD：階数、HP、バー、直近4件のメッセージ、降りるボタンの強調', () => {
+    const box = document.createElement('div');
+    box.innerHTML = '<span id="f"></span><span id="h"></span><div id="b"></div><ul id="m"></ul><button id="d"></button>';
+    document.body.appendChild(box);
+    const q = (id) => box.querySelector(`#${id}`);
+    const hud = createHud({ floor: q('f'), hp: q('h'), hpBar: q('b'), messages: q('m'), descend: q('d') });
+    const s = makeState(['#####', '#@>.#', '#####'], { floor: 3 });
+    s.player.hp = 12;
+    s.messages = ['1', '2', '3', '4', '5', '6'];
+    hud.update(s);
+    assert.equal(q('f').textContent, '地下3階');
+    assert.equal(q('h').textContent, 'HP 12/30');
+    assert.equal(q('b').style.width, '40%');
+    assert.deepEqual([...q('m').children].map((li) => li.textContent), ['3', '4', '5', '6']);
+    assert.equal(q('d').classList.contains('ready'), false);
+    s.player.x = 2;
+    hud.update(s);
+    assert.equal(q('d').classList.contains('ready'), true);
+    box.remove();
+  });
+
+  test('UT-UI-10 実際の階（createGame）を例外なく描け、主人公が画面内に描かれる', () => {
+    const g = createGame(42);
+    const canvas = document.createElement('canvas');
+    const r = createRenderer(canvas);
+    r.draw(g);
+    const cam = computeCamera(g.player.x, g.player.y, g.map.width, g.map.height);
+    const p = pixel(canvas, (g.player.x - cam.x0) * TILE_PX + 4, (g.player.y - cam.y0) * TILE_PX);
+    assert.deepEqual(p, [0x3f, 0xa3, 0x4d, 255]);
+  });
+});
+// 描画の速さは仮想時間の影響を受けないよう tests/perf.html で測る

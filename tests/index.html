@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>RUNNING</title>
+<style>body { font-family: monospace; background: #111; color: #ddd; } pre { white-space: pre-wrap; }</style>
+</head>
+<body>
+<h1>ドット迷宮 テスト</h1>
+<p>使い方：index.html?suite=unit（単体）／integration（結合）／all（すべて）。1ファイルだけなら ?only=unit/rng</p>
+<pre id="results">RUNNING</pre>
+<script type="module">
+  import { run, registerFailure } from './lib/runner.js';
+  const suite = new URLSearchParams(location.search).get('suite') || 'all';
+  const only = new URLSearchParams(location.search).get('only');
+  const files = [];
+  if (only) files.push(...only.split(',').map((n) => `./${n}.test.js`));
+  else if (suite === 'unit' || suite === 'all') files.push('./unit/all.js');
+  if (!only && (suite === 'integration' || suite === 'all')) files.push('./integration/all.js');
+  const out = document.getElementById('results');
+  for (const f of files) {
+    out.textContent += `\nLOADING ${f}`;
+    try {
+      await import(f);
+    } catch (e) {
+      registerFailure('読み込み', f, e);
+    }
+  }
+  await run(document.getElementById('results'));
+</script>
+</body>
+</html>
