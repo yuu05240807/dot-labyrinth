@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>RUNNING</title>
+<style>
+  body { font-family: monospace; background: #111; color: #ddd; margin: 0; }
+  #game { border: 0; display: block; }
+  pre { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<!--
+  総合テスト：実際のゲーム画面（src/index.html）を iframe で開き、キー入力とボタンのクリックで操作して確かめる。
+  使い方：e2e.html?w=1280&h=800（PC 相当）／e2e.html?w=390&h=844（スマホ相当）
+  iframe の大きさを w×h に固定するので、ヘッドレス Edge のウィンドウ幅の下限に関係なく、その画面幅でのレイアウトを確かめられる。
+-->
+<iframe id="game"></iframe>
+<pre id="results">RUNNING</pre>
+<script type="module">
+  import { describe, test, assert, run, note } from '../lib/runner.js';
+  import { createGame, updateVisibility } from '../../src/js/core/game.js';
+  import { TILE_WALL } from '../../src/js/core/constants.js';
+  import { computeCamera, TILE_PX } from '../../src/js/ui/render.js';
+
+  const params = new URLSearchParams(location.search);
+  const W = Number(params.get('w') || 1280);
+  const H = Number(params.get('h') || 800);
+  const SEED = 20261211;
+  const frame = document.getElementById('game');
+  frame.style.width = `${W}px`;
+  frame.style.height = `${H}px`;
+  const label = `${W}x${H}`;
+
+  function load() {
+    return new Promise((resolve) => {
+      frame.onload = () => resolve();
+      frame.src = `../../src/index.html?seed=${SEED}&t=${Date.now()}`;
+    });
+  }
+
+  await load();
+  let win = frame.contentWindow;
+  let doc = frame.contentDocument;
+  let app = win.__dotLabyrinth;
+  const $ = (id) => doc.getElementById(id);
+  const g = () => app.game;
+  const key = (k) => win.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const click = (sel) => doc.querySelector(sel).click();
+  const shown = (el) => !el.hidden && win.getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0;
+  const pos = () => ({ x: g().player.x, y: g().player.y });
+  const lastMsg = () => g().messages[g().messages.length - 1] || '';
+  const isFloor = (x, y) => g().map.tiles[y * g().map.width + x] !== TILE_WALL;
+
+  /** 主人公を、上下左右がすべて床の部屋の中心に移す（敵は消す） */
+  function placeInRoom(index = 0) {
+    const r = g().map.rooms[index];
+    g().player.x = r.x + Math.floor(r.w / 2);
+    g().player.y = r.y + Math.floor(r.h / 2);
+    g().monsters = [];
+    updateVisibility(g());
+    app.render();
+  }
+
+  function mapPixel(mx, my, ox = 4, oy = 0) {
+    const cam = computeCamera(g().player.x, g().player.y, g().map.width, g().map.height);
+    const c = $('map');
+    const d = c.getContext('2d').getImageData((mx - cam.x0) * TILE_PX + ox, (my - cam.y0) * TILE_PX + oy, 1, 1).data;
+    return [d[0], d[1], d[2], d[3]];
+  }
+
+  function inViewport(el) {
+    const r = el.getBoundingClientRect();
+    return r.left >= -0.5 && r.top >= -0.5 && r.right <= W + 0.5 && r.bottom <= H + 0.5 && r.width > 0 && r.height > 0;
+  }
+
+  describe(`e2e ${label}`, () => {
+    test('ST-01 F-12 最初にタイトル画面が表示され、ゲーム画面は隠れている', () => {
+      assert.ok(shown($('screen-title')));
+      assert.ok(!shown($('screen-game')));
+      assert.equal(doc.querySelector('.logo').textContent, 'ドット迷宮');
+      assert.equal(app.screen, 'title');
+    });
+
+    test('ST-02 N-04 タイトル画面：タイトル・はじめるボタンが画面内に収まり、横にはみ出さない', () => {
+      assert.ok(inViewport(doc.querySelector('.logo')));
+      assert.ok(inViewport($('btn-start')));
+      assert.ok(doc.documentElement.scrollWidth <= W, `横幅 ${doc.documentElement.scrollWidth}`);
+    });
+
+    test('ST-03 F-12 F-13 Enter キーでゲームが始まる', () => {
+      key('Enter');
+      assert.equal(app.screen, 'playing');
+      assert.ok(!shown($('screen-title')));
+      assert.ok(shown($('screen-game')));
+      assert.ok(!shown($('screen-gameover')));
+    });
+
+    test('ST-04 N-04 ゲーム画面：情報欄・マップ・メッセージ欄・操作ボタンがすべて画面内に収まる', () => {
+      for (const sel of ['.hud', '#map', '#messages', '.dpad', '#btn-descend',
+        '[data-cmd="up"]', '[data-cmd="down"]', '[data-cmd="left"]', '[data-cmd="right"]', '[data-cmd="wait"]']) {
+        assert.ok(inViewport(doc.querySelector(sel)), `${sel} ${JSON.stringify(doc.querySelector(sel).getBoundingClientRect())}`);
+      }
+      assert.ok(doc.documentElement.scrollWidth <= W, '横にはみ出す');
+      assert.ok(doc.documentElement.scrollHeight <= H, `縦にはみ出す ${doc.documentElement.scrollHeight}`);
+      const r = $('map').getBoundingClientRect();
+      note(`${label}：マップの表示サイズ ${Math.round(r.width)}×${Math.round(r.height)}px、ボタン ${Math.round(doc.querySelector('[data-cmd="up"]').getBoundingClientRect().width)}px 角`);
+    });
+
+    test('ST-05 F-09 F-10 階数・HP・最初のメッセージが表示される', () => {
+      assert.equal($('hud-floor').textContent, '地下1階');
+      assert.equal($('hud-hp').textContent, 'HP 30/30');
+      assert.includes($('messages').textContent, '地下1階。階段を探して');
+    });
+
+    test('ST-06 N-06 URL の ?seed= で、同じシードの core と同じダンジョンになる', () => {
+      const ref = createGame(SEED);
+      assert.equal(g().seed, SEED);
+      assert.equal(Array.from(g().map.tiles).join(''), Array.from(ref.map.tiles).join(''));
+      assert.deepEqual(g().monsters.map((m) => [m.x, m.y]), ref.monsters.map((m) => [m.x, m.y]));
+    });
+
+    test('ST-07 F-01 F-14 部屋と通路のマップが描かれ、まだ見ていない場所は黒い', () => {
+      assert.ok(g().map.rooms.length >= 4);
+      const p = pos();
+      assert.deepEqual(mapPixel(p.x, p.y), [0x3f, 0xa3, 0x4d, 255], '主人公');
+      // 見ていないマスを表示範囲の中から1つ探す
+      const cam = computeCamera(p.x, p.y, g().map.width, g().map.height);
+      let found = null;
+      for (let y = cam.y0; y < cam.y0 + 11 && !found; y++) {
+        for (let x = cam.x0; x < cam.x0 + 15; x++) {
+          if (!g().explored[y * g().map.width + x]) { found = { x, y }; break; }
+        }
+      }
+      assert.ok(found, '見ていないマスがない');
+      assert.deepEqual(mapPixel(found.x, found.y, 8, 8), [0, 0, 0, 255]);
+    });
+
+    test('ST-08 F-02 F-13 矢印キーと WASD で上下左右に1マスずつ動く', () => {
+      placeInRoom(0);
+      const cases = [['ArrowRight', 1, 0], ['ArrowLeft', -1, 0], ['ArrowDown', 0, 1], ['ArrowUp', 0, -1],
+        ['d', 1, 0], ['a', -1, 0], ['s', 0, 1], ['w', 0, -1]];
+      for (const [k, dx, dy] of cases) {
+        const before = pos();
+        const turn = g().turn;
+        key(k);
+        assert.deepEqual(pos(), { x: before.x + dx, y: before.y + dy }, k);
+        assert.equal(g().turn, turn + 1, `${k} でターンが進む`);
+      }
+    });
+
+    test('ST-09 F-13 画面の ▲▼◀▶ ボタンで動き、［待つ］でターンが進む', () => {
+      placeInRoom(0);
+      const cases = [['right', 1, 0], ['left', -1, 0], ['down', 0, 1], ['up', 0, -1]];
+      for (const [cmd, dx, dy] of cases) {
+        const before = pos();
+        click(`[data-cmd="${cmd}"]`);
+        assert.deepEqual(pos(), { x: before.x + dx, y: before.y + dy }, cmd);
+      }
+      const turn = g().turn;
+      const before = pos();
+      click('[data-cmd="wait"]');
+      assert.equal(g().turn, turn + 1);
+      assert.deepEqual(pos(), before);
+    });
+
+    test('ST-10 F-03 壁には入れない（位置もターンも変わらない）', () => {
+      placeInRoom(0);
+      const r = g().map.rooms[0];
+      g().player.x = r.x; // 部屋の左端。左は壁か通路
+      app.render();
+      // 左が壁になる行を探す
+      let y = r.y;
+      while (y < r.y + r.h && isFloor(r.x - 1, y)) y++;
+      assert.ok(y < r.y + r.h, '左が壁の行がない');
+      g().player.y = y;
+      const turn = g().turn;
+      key('ArrowLeft');
+      assert.deepEqual(pos(), { x: r.x, y });
+      assert.equal(g().turn, turn);
+    });
+
+    test('ST-11 F-04 F-05 プレイヤーが1回行動すると、近くの敵が1歩近づく', () => {
+      placeInRoom(0);
+      const p = pos();
+      const r = g().map.rooms[0];
+      // 部屋の中で主人公から2マス以上離れた床に敵を置く
+      const m = { id: 99, kind: 'shadowRat', name: '影ネズミ', x: r.x, y: r.y, hp: 6, maxHp: 6, atk: 2, def: 0 };
+      if (Math.abs(m.x - p.x) + Math.abs(m.y - p.y) < 2) m.x = r.x + r.w - 1;
+      g().monsters = [m];
+      const before = Math.abs(m.x - p.x) + Math.abs(m.y - p.y);
+      key(' ');
+      const after = Math.abs(m.x - p.x) + Math.abs(m.y - p.y);
+      assert.equal(after, before - 1, `${before} → ${after}`);
+    });
+
+    test('ST-12 F-06 F-07 F-10 敵に向かって進むと攻撃し、敵からも攻撃される。メッセージが出る', () => {
+      placeInRoom(0);
+      const p = pos();
+      const m = { id: 98, kind: 'shadowRat', name: '影ネズミ', x: p.x + 1, y: p.y, hp: 6, maxHp: 6, atk: 2, def: 0 };
+      g().monsters = [m];
+      app.render();
+      assert.deepEqual(mapPixel(m.x, m.y, 4, 6), [0x4b, 0x34, 0x70, 255], '敵が描かれている');
+      key('ArrowRight');
+      assert.deepEqual(pos(), p, '攻撃なので動かない');
+      assert.between(m.hp, 1, 3);
+      assert.ok(g().player.hp < 30);
+      const text = $('messages').textContent;
+      assert.includes(text, '影ネズミに');
+      assert.includes(text, 'ダメージを与えた');
+      assert.includes(text, '影ネズミの攻撃！');
+      assert.equal($('hud-hp').textContent, `HP ${g().player.hp}/30`);
+    });
+
+    test('ST-13 F-07 敵の HP が0になると倒れて消える', () => {
+      const m = g().monsters[0];
+      m.hp = 1;
+      key('ArrowRight');
+      assert.equal(g().monsters.length, 0);
+      assert.equal(g().kills, 1);
+      assert.includes($('messages').textContent, '影ネズミを倒した。');
+    });
+
+    test('ST-14 F-14 見たマスは、離れても暗く表示されたまま残る', () => {
+      placeInRoom(0);
+      key(' ');
+      const start = pos();
+      const i = start.y * g().map.width + start.x;
+      assert.equal(g().explored[i], 1);
+      const lit = mapPixel(start.x, start.y, 0, 0);
+      // 「最初の場所が今は見えないが、表示範囲には入っている」床のマスを探して、そこへ移す
+      let target = null;
+      for (let y = 0; y < g().map.height && !target; y++) {
+        for (let x = 0; x < g().map.width; x++) {
+          if (!isFloor(x, y)) continue;
+          g().player.x = x;
+          g().player.y = y;
+          updateVisibility(g());
+          const cam = computeCamera(x, y, g().map.width, g().map.height);
+          const inView = start.x >= cam.x0 && start.x < cam.x0 + 15 && start.y >= cam.y0 && start.y < cam.y0 + 11;
+          if (inView && !g().visible[i]) { target = { x, y }; break; }
+        }
+      }
+      assert.ok(target, '条件に合うマスがない');
+      app.render();
+      assert.equal(g().visible[i], 0, '最初の場所は今は見えない');
+      assert.equal(g().explored[i], 1, '最初の場所は記録が残っている');
+      const dim = mapPixel(start.x, start.y, 0, 0);
+      assert.ok(dim[0] > 0 && dim[0] < lit[0], `暗い床 ${dim}（見えているとき ${lit}）`);
+      note(`${label}：見えているときの床 ${lit.slice(0, 3)}、記録だけのときの床 ${dim.slice(0, 3)}`);
+    });
+
+    test('ST-15 F-08 階段に乗ると［降りる］が強調され、Enter で新しい階（地下2階）になる', () => {
+      g().monsters = [];
+      const s = g().map.stairs;
+      const dirs = [[-1, 0, 'ArrowRight'], [1, 0, 'ArrowLeft'], [0, -1, 'ArrowDown'], [0, 1, 'ArrowUp']];
+      const d = dirs.find(([dx, dy]) => isFloor(s.x + dx, s.y + dy));
+      g().player.x = s.x + d[0];
+      g().player.y = s.y + d[1];
+      key(d[2]);
+      assert.deepEqual(pos(), s);
+      assert.ok($('btn-descend').classList.contains('ready'));
+      assert.includes($('messages').textContent, '階段がある');
+      const before = Array.from(g().map.tiles).join('');
+      key('Enter');
+      assert.equal(g().floor, 2);
+      assert.equal($('hud-floor').textContent, '地下2階');
+      assert.notEqual(Array.from(g().map.tiles).join(''), before);
+      assert.ok(!$('btn-descend').classList.contains('ready'));
+      assert.includes($('messages').textContent, '地下2階に降りた');
+    });
+
+    test('ST-16 F-08 F-13 階段の上で［降りる］ボタンを押しても降りられる（地下3階）', () => {
+      g().monsters = [];
+      g().player.x = g().map.stairs.x;
+      g().player.y = g().map.stairs.y;
+      click('#btn-descend');
+      assert.equal(g().floor, 3);
+      assert.equal($('hud-floor').textContent, '地下3階');
+    });
+
+    test('ST-17 F-11 HP が0になるとゲームオーバー画面が出て、到達階などが表示される', () => {
+      placeInRoom(0);
+      const p = pos();
+      g().monsters = [{ id: 97, kind: 'shadowRat', name: '影ネズミ', x: p.x + 1, y: p.y, hp: 6, maxHp: 6, atk: 2, def: 0 }];
+      g().player.hp = 1;
+      key(' ');
+      assert.equal(g().status, 'dead');
+      assert.equal(app.screen, 'gameover');
+      assert.ok(shown($('screen-gameover')));
+      assert.equal($('go-floor').textContent, '地下3階');
+      assert.equal($('go-kills').textContent, '1');
+      assert.equal($('go-seed').textContent, String(SEED));
+      assert.equal($('hud-hp').textContent, 'HP 0/30');
+      assert.ok(inViewport($('btn-retry')), 'もう一度ボタンが画面内');
+    });
+
+    test('ST-18 F-11 ゲームオーバー画面では Space や［待つ］では始まらず、Enter で最初からやり直せる', () => {
+      key(' ');
+      assert.equal(app.screen, 'gameover');
+      key('ArrowUp');
+      assert.equal(app.screen, 'gameover');
+      key('Enter');
+      assert.equal(app.screen, 'playing');
+      assert.ok(!shown($('screen-gameover')));
+      assert.equal(g().floor, 1);
+      assert.equal(g().player.hp, 30);
+      assert.equal(g().kills, 0);
+      assert.equal(g().turn, 0);
+      assert.equal($('hud-floor').textContent, '地下1階');
+      assert.equal($('hud-hp').textContent, 'HP 30/30');
+    });
+
+    test('ST-19 F-11 F-13 ［もう一度］ボタンでもやり直せる', () => {
+      placeInRoom(0);
+      const p = pos();
+      g().monsters = [{ id: 96, kind: 'shadowRat', name: '影ネズミ', x: p.x + 1, y: p.y, hp: 6, maxHp: 6, atk: 2, def: 0 }];
+      g().player.hp = 1;
+      click('[data-cmd="wait"]');
+      assert.equal(app.screen, 'gameover');
+      click('#btn-retry');
+      assert.equal(app.screen, 'playing');
+      assert.equal(g().player.hp, 30);
+    });
+
+    test('ST-20 F-12 F-13 タイトル画面の［はじめる］ボタンで始められる（ページを開き直して確認）', async () => {
+      await load();
+      win = frame.contentWindow;
+      doc = frame.contentDocument;
+      app = win.__dotLabyrinth;
+      assert.equal(app.screen, 'title');
+      click('#btn-start');
+      assert.equal(app.screen, 'playing');
+      assert.ok(shown($('screen-game')));
+    });
+
+    test('ST-21 N-01 N-02 ビルドなしの ES モジュールで動き、画像要素や CSS の画像参照がない', () => {
+      // file:// では Resource Timing が記録されないため、src/ のファイル一覧は PowerShell で別に確認する
+      const script = doc.querySelector('script[type="module"]');
+      assert.equal(script.getAttribute('src'), 'js/ui/main.js');
+      assert.ok(app && typeof app.handleCommand === 'function', 'main.js が動いていない');
+      assert.equal(doc.querySelectorAll('img, picture, svg image, link[rel~="icon"]').length, 0);
+      let rules = 0;
+      for (const sheet of doc.styleSheets) {
+        for (const rule of sheet.cssRules) {
+          rules++;
+          assert.ok(!/url\(/.test(rule.cssText), `CSS に url() ${rule.cssText}`);
+        }
+      }
+      assert.ok(rules > 10, 'CSS を読めていない');
+      const canvases = doc.querySelectorAll('canvas').length;
+      note(`${label}：CSS ルール ${rules} 個に url() なし、canvas ${canvases} 枚（マップ1、タイトルの絵2）`);
+    });
+  });
+
+  await run(document.getElementById('results'));
+</script>
+</body>
+</html>

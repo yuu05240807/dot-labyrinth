@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>スクリーンショット用</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  iframe { border: 0; width: 100vw; height: 100vh; display: block; }
+</style>
+</head>
+<body>
+<!--
+  使い方：shot.html?scenario=title|play|stairs|gameover&seed=数値&w=390&h=844
+  実際のゲーム画面（src/index.html）を iframe で開き、キー入力を送って場面を作る。
+  ヘッドレス Edge の --screenshot と --window-size で撮影する。
+-->
+<iframe id="game"></iframe>
+<script type="module">
+  const params = new URLSearchParams(location.search);
+  const scenario = params.get('scenario') || 'title';
+  const seed = params.get('seed') || '20261211';
+  const frame = document.getElementById('game');
+  // ヘッドレス Edge はウィンドウ幅に下限（約500px）があるため、
+  // w と h を指定したときは iframe をその大きさに固定して、スマホ相当の画面を作る。
+  if (params.get('w')) frame.style.width = `${Number(params.get('w'))}px`;
+  if (params.get('h')) frame.style.height = `${Number(params.get('h'))}px`;
+  frame.src = `../../src/index.html?seed=${encodeURIComponent(seed)}`;
+
+  function key(win, k) {
+    win.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  }
+
+  frame.addEventListener('load', () => {
+    const win = frame.contentWindow;
+    const app = win.__dotLabyrinth;
+    if (scenario === 'title') return;
+    key(win, 'Enter');
+    const g = app.game;
+    // 通れる方向へ数歩進む（壁なら別の方向）
+    const dirs = [['ArrowRight', 1, 0], ['ArrowDown', 0, 1], ['ArrowLeft', -1, 0], ['ArrowUp', 0, -1]];
+    for (let step = 0; step < 6; step++) {
+      for (const [k] of dirs) {
+        const before = `${g.player.x},${g.player.y}`;
+        key(win, k);
+        if (`${g.player.x},${g.player.y}` !== before) break;
+      }
+    }
+    if (scenario === 'stairs') {
+      // 階段の隣に立たせ、階段に乗る
+      const s = g.map.stairs;
+      const t = g.map.tiles;
+      const w = g.map.width;
+      for (const [k, dx, dy] of dirs) {
+        const fx = s.x - dx, fy = s.y - dy;
+        if (t[fy * w + fx] !== 0) {
+          g.player.x = fx; g.player.y = fy;
+          g.monsters = [];
+          key(win, k);
+          break;
+        }
+      }
+    }
+    if (scenario === 'gameover') {
+      // HP を1にし、敵を隣に置いて待つ（敵の攻撃で倒れる）
+      g.player.hp = 1;
+      const m = g.monsters[0];
+      for (const [, dx, dy] of dirs) {
+        const x = g.player.x + dx, y = g.player.y + dy;
+        if (g.map.tiles[y * g.map.width + x] !== 0) { m.x = x; m.y = y; break; }
+      }
+      key(win, ' ');
+    }
+  });
+</script>
+</body>
+</html>

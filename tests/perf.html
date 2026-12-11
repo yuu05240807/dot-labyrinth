@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>PERF</title>
+<style>body { font-family: monospace; background: #111; color: #ddd; }</style>
+</head>
+<body>
+<h1>ドット迷宮 性能測定（N-03）</h1>
+<p>仮想時間では performance.now が進まないため、このページは --virtual-time-budget を付けずに開く。
+  処理はすべて同期で行い、load の前に結果を書き終える。</p>
+<pre id="results">RUNNING</pre>
+<script type="module">
+  import { createGame, performAction, isOnStairs } from '../src/js/core/game.js';
+  import { createRenderer } from '../src/js/ui/render.js';
+  import { createHud } from '../src/js/ui/hud.js';
+  import { stepToward } from './lib/helpers.js';
+
+  const lines = [];
+  let fail = 0;
+  function check(id, name, ok, detail) {
+    if (!ok) fail++;
+    lines.push(`${ok ? 'PASS' : 'FAIL'} [perf] ${id} ${name} :: ${detail}`);
+  }
+
+  // PERF-01：1回の操作（主人公＋敵の行動＋視界）＋描画（Canvas と HUD）の時間
+  const box = document.createElement('div');
+  box.innerHTML = '<span id="f"></span><span id="h"></span><div id="b"></div><ul id="m"></ul><button id="d"></button>';
+  document.body.appendChild(box);
+  const q = (id) => box.querySelector(`#${id}`);
+  const hud = createHud({ floor: q('f'), hp: q('h'), hpBar: q('b'), messages: q('m'), descend: q('d') });
+  const canvas = document.createElement('canvas');
+  const renderer = createRenderer(canvas);
+  const g = createGame(7);
+  g.player.maxHp = 9999;
+  g.player.hp = 9999;
+  const all = [];
+  const coreOnly = [];
+  for (let i = 0; i < 1000 && g.status === 'playing'; i++) {
+    const a = isOnStairs(g) ? { type: 'descend' } : (i % 5 === 4 ? { type: 'wait' } : stepToward(g, g.map.stairs.x, g.map.stairs.y));
+    const t0 = performance.now();
+    performAction(g, a);
+    const t1 = performance.now();
+    renderer.draw(g);
+    hud.update(g);
+    const t2 = performance.now();
+    coreOnly.push(t1 - t0);
+    all.push(t2 - t0);
+  }
+  const avg = (xs) => xs.reduce((x, y) => x + y, 0) / xs.length;
+  const max = (xs) => Math.max(...xs);
+  const total = all.reduce((x, y) => x + y, 0);
+  check('PERF-01', '操作1回（ゲーム処理＋描画）が 100ms 以内', max(all) < 100,
+    `${all.length}回、到達${g.floor}階、合計 ${total.toFixed(1)} ms、平均 ${avg(all).toFixed(3)} ms、最大 ${max(all).toFixed(3)} ms`);
+  check('PERF-02', 'ゲーム処理だけの時間（参考）', max(coreOnly) < 100,
+    `平均 ${avg(coreOnly).toFixed(3)} ms、最大 ${max(coreOnly).toFixed(3)} ms`);
+  check('PERF-03', '測定が実時間で行われた（合計時間が0でない）', total > 0, `合計 ${total.toFixed(3)} ms`);
+
+  lines.push(`SUMMARY total=${lines.length} pass=${lines.length - fail} fail=${fail}`);
+  document.getElementById('results').textContent = lines.join('\n');
+  document.title = fail === 0 ? 'ALL PASS' : `FAIL ${fail}`;
+</script>
+</body>
+</html>
