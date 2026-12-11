@@ -35,6 +35,14 @@ docs/pointXX/         01_要件定義、02_基本設計、03_詳細設計、04_�
                       08_レビュー報告、09_ポイント完了報告
 ```
 
+## デプロイ
+
+- リポジトリ：https://github.com/yuu05240807/dot-labyrinth（公開、ブランチは main）
+- 公開URL：https://yuu05240807.github.io/dot-labyrinth/
+- GitHub Pages では `src/` だけを公開する。GitHub Actions のワークフロー（`.github/workflows/pages.yml`。`actions/upload-pages-artifact` の path に `src` を指定）で配信する。
+- `gh` CLI はログイン済み。Pages を有効化するときは `gh api` を使う（build_type は workflow）。
+- デプロイ後は `gh run watch` などで完了を待ち、公開URLを実際に開いて確認する。
+
 ## 技術ルール
 
 - HTML、CSS、JavaScript（ES モジュール）のみで作る。ビルドの手順は作らない。外部ライブラリは使わない。
