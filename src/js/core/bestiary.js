@@ -1,39 +1,41 @@
-// 敵の種類の定義：能力の式、経験値の式、出現表（ポイント2 詳細設計 3章）
-import {
-  RAT_BASE_HP, RAT_BASE_ATK, RAT_BASE_DEF, RAT_NAME, CRAB_NAME, TURTLE_NAME,
-} from './constants.js';
+// 敵の種類の定義：能力の式、経験値の式、出現表（ポイント2 詳細設計 3章、ポイント3 詳細設計 2章）
+import { RAT_NAME, CRAB_NAME, TURTLE_NAME } from './constants.js';
 
-const grow2 = (f) => Math.floor((f - 1) / 2);
-const grow3 = (f) => Math.floor((f - 1) / 3);
+/**
+ * 能力と経験値の表（ポイント3 詳細設計 2.2）。d ＝ 階 − 出始める階（0 から）。
+ * HP ＝ hp ＋ hpG×d、攻撃力 ＝ atk ＋ floor(atkG×d)、防御力 ＝ def ＋ floor(defG×d)、経験値 ＝ exp ＋ floor(expG×d)
+ * 重み ＝ min(wMax, max(wMin, w0 ＋ wG×d))
+ */
+export const KIND_TABLE = Object.freeze({
+  shadowRat: Object.freeze({ name: RAT_NAME, minFloor: 1, hp: 6, hpG: 2, atk: 2, atkG: 1 / 2, def: 0, defG: 1 / 3, exp: 3, expG: 1, w0: 10, wG: -2, wMin: 3, wMax: 10 }),
+  lurkerCrab: Object.freeze({ name: CRAB_NAME, minFloor: 2, hp: 8, hpG: 3, atk: 3, atkG: 1 / 2, def: 1, defG: 1 / 3, exp: 6, expG: 2, w0: 3, wG: 1, wMin: 1, wMax: 6 }),
+  mossTurtle: Object.freeze({ name: TURTLE_NAME, minFloor: 4, hp: 18, hpG: 3, atk: 4, atkG: 1 / 2, def: 2, defG: 1 / 2, exp: 10, expG: 2, w0: 2, wG: 1, wMin: 1, wMax: 6 }),
+});
+
+const grow = (g, d) => Math.floor(g * d + 1e-9);
+
+function makeKind(kind) {
+  const t = KIND_TABLE[kind];
+  return Object.freeze({
+    kind,
+    name: t.name,
+    minFloor: t.minFloor,
+    stats: (f) => {
+      const d = Math.max(0, f - t.minFloor);
+      return { hp: t.hp + t.hpG * d, atk: t.atk + grow(t.atkG, d), def: t.def + grow(t.defG, d) };
+    },
+    exp: (f) => t.exp + grow(t.expG, Math.max(0, f - t.minFloor)),
+    weight: (f) => (f < t.minFloor ? 0 : Math.min(t.wMax, Math.max(t.wMin, t.w0 + t.wG * (f - t.minFloor)))),
+  });
+}
 
 export const MONSTER_KINDS = Object.freeze({
-  // 影ネズミ：追いかける（ポイント1の式のまま）
-  shadowRat: Object.freeze({
-    kind: 'shadowRat',
-    name: RAT_NAME,
-    minFloor: 1,
-    stats: (f) => ({ hp: RAT_BASE_HP + 2 * (f - 1), atk: RAT_BASE_ATK + grow2(f), def: RAT_BASE_DEF + grow3(f) }),
-    exp: (f) => 3 + (f - 1),
-    weight: (f) => Math.max(3, 12 - 2 * f),
-  }),
+  // 影ネズミ：追いかける
+  shadowRat: makeKind('shadowRat'),
   // ひそみガニ：待ち伏せて、見つけると2歩ずつ詰める
-  lurkerCrab: Object.freeze({
-    kind: 'lurkerCrab',
-    name: CRAB_NAME,
-    minFloor: 2,
-    stats: (f) => ({ hp: 8 + 2 * (f - 1), atk: 3 + grow2(f), def: 1 + grow3(f) }),
-    exp: (f) => 6 + 2 * (f - 1),
-    weight: (f) => Math.min(6, f + 1),
-  }),
+  lurkerCrab: makeKind('lurkerCrab'),
   // 苔がめ：2ターンに1歩。硬くて重い
-  mossTurtle: Object.freeze({
-    kind: 'mossTurtle',
-    name: TURTLE_NAME,
-    minFloor: 3,
-    stats: (f) => ({ hp: 14 + 3 * (f - 1), atk: 4 + grow2(f), def: 2 + grow3(f) }),
-    exp: (f) => 10 + 2 * (f - 1),
-    weight: (f) => Math.min(5, f - 1),
-  }),
+  mossTurtle: makeKind('mossTurtle'),
 });
 
 export const KIND_ORDER = Object.freeze(['shadowRat', 'lurkerCrab', 'mossTurtle']);

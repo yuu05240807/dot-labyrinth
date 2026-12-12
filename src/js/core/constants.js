@@ -46,7 +46,7 @@ export const DIRS = Object.freeze([
 ]);
 
 // ---- ポイント2：成長（詳細設計 1章・2章） ----
-export const HP_PER_LEVEL = 5;
+export const HP_PER_LEVEL = 6;
 export const ATK_PER_LEVEL = 1;
 export const DEF_LEVEL_STEP = 2;
 export const MAX_LEVEL = 30;
@@ -57,3 +57,10 @@ export const CRAB_NAME = 'ひそみガニ';
 export const TURTLE_NAME = '苔がめ';
 export const CRAB_WAKE_DISTANCE = 5;
 export const CRAB_STEPS = 2;
+
+// ---- ポイント3：休める量と踏み込み（詳細設計 1章・3章） ----
+/** 1つの階で自然回復で戻せる HP の上限（その階に着いたときの最大HPに対する割合） */
+export const REST_RATIO = 0.2;
+export const REST_LIMIT_MESSAGE = 'この階では、もう体を休められない。先へ進もう。';
+/** 階段を降りて新しい階に着いたときに戻る HP（最大HPに対する割合） */
+export const DESCEND_HEAL_RATIO = 0.1;

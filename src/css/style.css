@@ -26,6 +26,7 @@ button {
   color: inherit;
   cursor: pointer;
   touch-action: manipulation;
+  -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
@@ -61,8 +62,8 @@ button {
 
 .tagline { margin: 0; color: var(--muted); }
 
-.title-art { display: flex; gap: 16px; }
-.title-art canvas { image-rendering: pixelated; width: 64px; height: 64px; }
+.title-art { display: flex; gap: 16px; align-items: flex-end; }
+.title-art canvas { image-rendering: pixelated; }
 
 .btn-primary {
   font-size: 22px;
@@ -76,7 +77,7 @@ button {
 }
 .btn-primary:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--accent-dark); }
 
-.title-seed { margin: -6px 0 0; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.title-seed { margin: -6px 0 -6px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 
 .howto {
   width: 100%;
@@ -110,7 +111,7 @@ button {
   padding: 8px 12px;
   font-weight: bold;
 }
-.hud-row { display: flex; align-items: center; gap: 12px; }
+.hud-row { display: flex; align-items: center; gap: 10px; }
 .hud-floor { color: var(--accent); white-space: nowrap; }
 .hud-hp { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hpbar { flex: 1; height: 10px; background: #000; border-radius: 5px; overflow: hidden; }
@@ -135,25 +136,56 @@ button {
   border-radius: 4px;
 }
 
-.messages {
+/* メッセージ欄（ポイント3 詳細設計 7.2、指摘 No.11）
+   枠（.messages-box）の高さは4行分で固定し、配置を変えない。
+   一覧（.messages）は枠の下端を基準に置き、その操作の文が多いときは上へ伸びてマップに重なる。 */
+.messages-box {
   grid-area: messages;
+  position: relative;
+  font-size: 14px;
+  line-height: 1.5;
+  height: calc(4 * 1.5em + 14px);
+}
+.messages {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  min-height: 100%;
+  z-index: 5;
   list-style: none;
   margin: 0;
   padding: 6px 10px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
-  font-size: 14px;
-  line-height: 1.5;
-  height: calc(4 * 1.5em + 14px);
-  overflow: hidden;
-  /* 下寄せ：最新のメッセージを必ず欄の下端に見せ、入りきらないときは古いほう（上）を切る（指摘 No.1） */
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.45);
+  /* 下寄せ：最新のメッセージを必ず欄の下端に見せる（指摘 No.1） */
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
 }
 .messages li { flex: none; }
+.messages li.old { color: #8c84a3; }
+.messages li.now { color: var(--text); }
 .messages li.latest { color: #ffffff; }
+
+.hud-rest { white-space: nowrap; font-size: 13px; color: #9fe0b0; font-variant-numeric: tabular-nums; }
+.hud-rest.empty { color: #6b6480; }
+
+.btn-sound {
+  flex: none;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: bold;
+  background: var(--button);
+  border: 2px solid #4a4466;
+  border-radius: 8px;
+  color: var(--accent);
+}
+.btn-sound[aria-pressed="false"] { color: #6b6480; }
+.btn-sound-title { height: 32px; padding: 0 16px; font-size: 15px; }
 
 .controls {
   grid-area: controls;
@@ -161,6 +193,8 @@ button {
   justify-content: center;
   align-items: center;
   gap: 18px;
+  /* 連打・長押しで拡大やスクロールをしない（M-3） */
+  touch-action: none;
 }
 
 .dpad {
@@ -234,5 +268,7 @@ button {
     align-items: start;
   }
   #map { max-width: calc((100vh - 24px) * 240 / 176); }
+  /* PC は右の列に余裕があるので、メッセージ欄を8行分にする（指摘 No.11） */
+  .messages-box { height: calc(8 * 1.5em + 14px); }
   .controls { justify-content: flex-start; }
 }

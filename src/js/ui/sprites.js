@@ -1,91 +1,149 @@
-// ドット絵のデータ（詳細設計 8.1）。すべてこのプロジェクトのオリジナル。
-// rows は 8 文字 × 8 行。'.' は透明。
+// ドット絵のデータ（詳細設計 8.1）。
+// 絵はすべてこのプロジェクトのために描いたオリジナルで、既存の作品のキャラクターの
+// 見た目・配色・特徴的な部品の組み合わせは持ち込んでいない。
+// キャラクターは基本設計 9章「画風の決まり」に従って描く：
+//   16×16 ドット、約2頭身で丸いかたまり、足は短く2〜3ドット、
+//   大きな目（たて2〜3ドット）に白い光の点1ドット、黒目は真っ黒でなく濃い色、
+//   輪郭は体の色を暗くした色で1ドット（角は1ドット削る）、1体8色以内、明るい面と影の2段階、
+//   正面かやや右向き。
+// 床・壁・階段は 8×8 ドット。
+// rows は1行ずつの文字列で、'.' は透明。palette は 文字 → '#rrggbb'。
 
 export const SPRITE_SIZE = 8;
+export const CHAR_SIZE = 16;
 
 const FLOOR_PALETTE = { f: '#34343f', g: '#40404e' };
 
 export const SPRITES = {
-  // 旅人：緑のフードとマント、短い剣
+  // 主人公「灯り持ちの子」：からし色の丸い毛糸の帽子（小さなつば）、帽子からのぞく茶色の髪、
+  // 大きな目とうすい赤みのほお、青緑のえりまき、生成り色の短い上着、
+  // 右手に提げた小さなランタン（黄色の灯り）、茶色の短い靴。正面向き。
   hero: {
     palette: {
-      h: '#3fa34d', // フード
-      s: '#f2c79a', // 肌
-      e: '#1b1b22', // 目
-      c: '#2c5d63', // マント
-      w: '#dfe6ee', // 剣
-      g: '#e8b84a', // つば
-      b: '#6b4a2e', // 靴
+      o: '#3e2a36', // 輪郭と黒目（こげ茶がかった紫）
+      h: '#e8b13c', // 帽子（からし色）とランタンの灯り
+      b: '#9a5d33', // 髪・靴・帽子の影・ランタンの取っ手
+      s: '#f8d5b6', // 肌
+      w: '#f8f1de', // 上着（生成り）、目の光、灯りの芯
+      k: '#c8b48e', // 上着の影
+      t: '#35a39b', // えりまき（青緑）
+      c: '#f0968a', // ほお
     },
     rows: [
-      '..hhhh..',
-      '.hhhhhhw',
-      '.hessehw',
-      '.hsssshw',
-      '..cccc.g',
-      '.cccccsg',
-      '.cccccc.',
-      '..b..b..',
+      '......owwo......',
+      '....oohhhhoo....',
+      '...ohhwhhhhbo...',
+      '..ohhhhhhhhhbo..',
+      '.ohbhbhbhbhbhbo.',
+      '..obbbbbbbbbbo..',
+      '..obsbssssbsbo..',
+      '..obswosswosbo..',
+      '..obsoossoosbo..',
+      '..obcsssbsscbo..',
+      '...osssssssso...',
+      '..otttttttttto..',
+      '..otwwwwwwwksbb.',
+      '..otwwwwwwkkowho',
+      '..okwwwwwkkkohho',
+      '...obb..bbo..oo.',
     ],
   },
-  // 影ネズミ：紫の体、赤い目、長いしっぽ
+  // 影ネズミ：丸い紫の体（おなかは明るい紫）、先が少しとがった小さめの耳（内側は桃色）、
+  // 青白く光る大きな目（白い光の点つき）、右へとがった鼻先と桃色の小さな鼻（口はなし）、桃色の足。
+  // 背中に黒紫の影のもや。しっぽは巻かずに左（後ろ）へまっすぐ伸び、先が影のもやになって消える。
+  // やや右向き（鼻先を右に向けた斜め横向き）。
   shadowRat: {
     palette: {
-      p: '#c98bb9', // 耳
-      k: '#4b3470', // 体
-      r: '#ff4d4d', // 目
-      d: '#241a38', // 足
-      t: '#7a63a0', // しっぽ
+      o: '#3b2552', // 輪郭
+      p: '#a27ad6', // 体
+      d: '#6f4ca8', // 体の影としっぽ
+      m: '#4a2f72', // 影のもや（黒紫）
+      l: '#d2b6f0', // おなか
+      k: '#f3a7c9', // 耳の内側・鼻・足
+      b: '#8fe3ff', // 目（青白く光る）
+      w: '#ffffff', // 目の光
     },
     rows: [
-      '........',
-      '.pp.....',
-      'pkkk....',
-      'krkkkk..',
-      'kkkkkkk.',
-      '.kkkkkkt',
-      '..d..d.t',
-      '.....tt.',
+      '................',
+      '................',
+      '...........o.o..',
+      '..........okoko.',
+      '......ooooppppo.',
+      '...m.odmmpppwbo.',
+      '..m.odmddpppbbpo',
+      '...odddpppppbbpo',
+      '...oddpppppppppk',
+      '...oddplllllppo.',
+      '...oddpllllllo..',
+      'm..odpllllllpo..',
+      '.mdddoddllllpo..',
+      'm.....odddddo...',
+      '......okko.okko.',
+      '.......oo...oo..',
     ],
   },
-  // ひそみガニ：岩のような灰色の甲羅、右だけ大きい橙のハサミ、柄の先の黄色い目（ポイント2）
+  // ひそみガニ：でこぼこの濃い点がある丸い灰色の岩の甲羅、
+  // 柄の先の大きな黄色い目2つ（光の点つき）、振り上げた右だけ大きい橙色のハサミ、短い脚。
   lurkerCrab: {
     palette: {
-      g: '#8f8a80', // 甲羅
-      d: '#5e5a54', // 甲羅の影
-      o: '#e0782a', // ハサミ
+      o: '#3d3a40', // 輪郭と目の柄
+      g: '#aca69c', // 甲羅
+      d: '#76716a', // 甲羅の影とでこぼこ
       y: '#ffd84a', // 目
-      k: '#2a2622', // 柄と脚
+      e: '#2a1f3d', // 黒目
+      w: '#ffffff', // 目と甲羅の光
+      r: '#f0883a', // ハサミ
+      R: '#b5561f', // ハサミの影と脚
     },
     rows: [
-      '.y..y...',
-      '.k..k.oo',
-      'ogggg.oo',
-      'oggdggoo',
-      '.gdggdo.',
-      '.ddddd..',
-      'k.k.k.k.',
-      '........',
+      '.ooo..ooo.......',
+      'oyyyooyyyo......',
+      'oyweooyweo......',
+      'oyeeooyeeo.oo.oo',
+      '.ooo..ooo..ororo',
+      '..o....o...orrro',
+      '..ooooooo..oyrRo',
+      '.ogwggggdo.orrRo',
+      'oggdgggdgo.Rooo.',
+      'ogdgggggddoR....',
+      'ogggdgggddo.....',
+      'odggggdddo......',
+      '.odddddddo......',
+      '..ooooooo.......',
+      '..R.R...R.R.....',
+      '.R.R.....R.R....',
     ],
   },
-  // 苔がめ：茶色の甲羅に黄緑の苔、灰色がかった頭と脚。右向きで低く横に広い（ポイント2）
+  // 苔がめ：黄緑の苔のかたまり（小さな白い花つき）をのせた丸い茶色の甲羅、
+  // 右を向いた大きな灰緑の頭、眠そうな半月の目、小さな口、短い脚。低く横に広い。
   mossTurtle: {
     palette: {
-      m: '#a3c83c', // 苔
-      s: '#7a5530', // 甲羅
-      d: '#4e3520', // 甲羅の暗い部分
-      h: '#8e9a86', // 頭と脚
-      e: '#141414', // 目
+      o: '#3a2a1c', // 輪郭と目
+      s: '#a8743f', // 甲羅
+      S: '#6e4a2a', // 甲羅の影と模様
+      m: '#a8d040', // 苔
+      M: '#6f9a2a', // 苔の影と花の茎
+      h: '#a3b892', // 頭と脚（灰緑）
+      H: '#71866a', // 頭の影とまぶた
+      w: '#ffffff', // 花と目の光
     },
     rows: [
-      '........',
-      '..mmm...',
-      '.mmsmm..',
-      'msdssmhh',
-      'sdssdshe',
-      'dddddd..',
-      '.h...h..',
-      '........',
+      '................',
+      '................',
+      '....w...........',
+      '...oMooo........',
+      '..ommmmmo.......',
+      '.ommwmmMmo......',
+      'omMmmmmwMmoooo..',
+      'oMmmMmMmmMohhho.',
+      'osMsssMsMohhhhho',
+      'osSsssSssohHHHho',
+      'ossSsssSsohwooho',
+      'osSsssSsSohhohho',
+      'oSSSSSSSSoHhhhoo',
+      '.oooooooooooooo.',
+      '.ohho..ohho.....',
+      '.oooo..oooo.....',
     ],
   },
   floor: {
@@ -129,20 +187,44 @@ export const SPRITES = {
   },
 };
 
+/** キャラクター（16×16 ドット）の絵の名前 */
+export const CHARACTER_SPRITES = Object.freeze(['hero', 'shadowRat', 'lurkerCrab', 'mossTurtle']);
+
+/** 絵の大きさ（ドット数。正方形なので rows の行数） */
+export function spriteSize(sprite) {
+  return sprite.rows.length;
+}
+
 /**
  * スプライトのデータが正しい形かを調べる。
  * @returns {string[]} 問題の一覧（空なら正しい）
  */
 export function validateSprite(sprite) {
-  const problems = [];
   if (!sprite || !Array.isArray(sprite.rows)) return ['rows がない'];
-  if (sprite.rows.length !== SPRITE_SIZE) problems.push(`行数が ${sprite.rows.length}`);
+  const problems = [];
+  const palette = sprite.palette && typeof sprite.palette === 'object' ? sprite.palette : null;
+  if (!palette) problems.push('palette がない');
+  const size = sprite.rows.length;
+  if (size !== SPRITE_SIZE && size !== CHAR_SIZE) problems.push(`大きさが ${size}（8 か 16 にする）`);
   sprite.rows.forEach((row, y) => {
-    if (row.length !== SPRITE_SIZE) problems.push(`${y}行目の長さが ${row.length}`);
+    if (typeof row !== 'string') {
+      problems.push(`${y}行目が文字列でない`);
+      return;
+    }
+    if (row.length !== size) problems.push(`${y}行目の長さが ${row.length}（${size} にする）`);
     for (const ch of row) {
-      if (ch !== '.' && !(ch in sprite.palette)) problems.push(`${y}行目の文字 ${ch} がパレットにない`);
+      if (ch !== '.' && !(palette && Object.prototype.hasOwnProperty.call(palette, ch))) {
+        problems.push(`${y}行目の文字 ${ch} がパレットにない`);
+      }
     }
   });
+  if (palette) {
+    const keys = Object.keys(palette);
+    for (const key of keys) {
+      if (!/^#[0-9a-fA-F]{6}$/.test(palette[key])) problems.push(`パレットの ${key} の色 ${palette[key]} が #rrggbb の形でない`);
+    }
+    if (keys.length > 8) problems.push(`パレットの色が ${keys.length} 色（8 色以内にする）`);
+  }
   return problems;
 }
 
@@ -153,9 +235,10 @@ export function validateSprite(sprite) {
  * @param {number} darkAlpha 0より大きければ黒を重ねて暗くする
  */
 export function createSpriteCanvas(doc, sprite, scale, darkAlpha = 0) {
+  const size = spriteSize(sprite);
   const canvas = doc.createElement('canvas');
-  canvas.width = SPRITE_SIZE * scale;
-  canvas.height = SPRITE_SIZE * scale;
+  canvas.width = size * scale;
+  canvas.height = size * scale;
   const ctx = canvas.getContext('2d');
   sprite.rows.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) {
@@ -171,4 +254,37 @@ export function createSpriteCanvas(doc, sprite, scale, darkAlpha = 0) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
   return canvas;
+}
+
+/**
+ * 絵を SVG の文字列にする（1色ごとに1つの path）。同じ入力なら必ず同じ文字列になる。
+ * path は palette のキーの順で、使われていない色は出さない。
+ * d は行ごとに左から見て、横に続く同じ色のドットを M{x} {y}h{長さ}v1h-{長さ}z にまとめる。
+ */
+export function spriteToSvg(sprite) {
+  const size = spriteSize(sprite);
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges">`;
+  for (const key of Object.keys(sprite.palette)) {
+    let d = '';
+    sprite.rows.forEach((row, y) => {
+      let x = 0;
+      while (x < row.length) {
+        if (row[x] !== key) {
+          x++;
+          continue;
+        }
+        const start = x;
+        while (x < row.length && row[x] === key) x++;
+        const len = x - start;
+        d += `M${start} ${y}h${len}v1h-${len}z`;
+      }
+    });
+    if (d) svg += `<path fill="${sprite.palette[key]}" d="${d}"/>`;
+  }
+  return `${svg}</svg>`;
+}
+
+/** favicon 用の data: URI（既定は主人公の絵） */
+export function faviconHref(sprite = SPRITES.hero) {
+  return 'data:image/svg+xml,' + encodeURIComponent(spriteToSvg(sprite));
 }

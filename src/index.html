@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#14121c">
   <title>ドット迷宮</title>
+  <!-- favicon：主人公の絵のデータ（ui/sprites.js の faviconHref()）から作った SVG。画像ファイルは使わない（指摘 No.5） -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20shape-rendering%3D%22crispEdges%22%3E%3Cpath%20fill%3D%22%233e2a36%22%20d%3D%22M6%200h1v1h-1zM9%200h1v1h-1zM4%201h2v1h-2zM10%201h2v1h-2zM3%202h1v1h-1zM12%202h1v1h-1zM2%203h1v1h-1zM13%203h1v1h-1zM1%204h1v1h-1zM14%204h1v1h-1zM2%205h1v1h-1zM13%205h1v1h-1zM2%206h1v1h-1zM13%206h1v1h-1zM2%207h1v1h-1zM6%207h1v1h-1zM10%207h1v1h-1zM13%207h1v1h-1zM2%208h1v1h-1zM5%208h2v1h-2zM9%208h2v1h-2zM13%208h1v1h-1zM2%209h1v1h-1zM13%209h1v1h-1zM3%2010h1v1h-1zM12%2010h1v1h-1zM2%2011h1v1h-1zM13%2011h1v1h-1zM2%2012h1v1h-1zM2%2013h1v1h-1zM12%2013h1v1h-1zM15%2013h1v1h-1zM2%2014h1v1h-1zM12%2014h1v1h-1zM15%2014h1v1h-1zM3%2015h1v1h-1zM10%2015h1v1h-1zM13%2015h2v1h-2z%22%2F%3E%3Cpath%20fill%3D%22%23e8b13c%22%20d%3D%22M6%201h4v1h-4zM4%202h2v1h-2zM7%202h4v1h-4zM3%203h9v1h-9zM2%204h1v1h-1zM4%204h1v1h-1zM6%204h1v1h-1zM8%204h1v1h-1zM10%204h1v1h-1zM12%204h1v1h-1zM14%2013h1v1h-1zM13%2014h2v1h-2z%22%2F%3E%3Cpath%20fill%3D%22%239a5d33%22%20d%3D%22M11%202h1v1h-1zM12%203h1v1h-1zM3%204h1v1h-1zM5%204h1v1h-1zM7%204h1v1h-1zM9%204h1v1h-1zM11%204h1v1h-1zM13%204h1v1h-1zM3%205h10v1h-10zM3%206h1v1h-1zM5%206h1v1h-1zM10%206h1v1h-1zM12%206h1v1h-1zM3%207h1v1h-1zM12%207h1v1h-1zM3%208h1v1h-1zM12%208h1v1h-1zM3%209h1v1h-1zM8%209h1v1h-1zM12%209h1v1h-1zM13%2012h2v1h-2zM4%2015h2v1h-2zM8%2015h2v1h-2z%22%2F%3E%3Cpath%20fill%3D%22%23f8d5b6%22%20d%3D%22M4%206h1v1h-1zM6%206h4v1h-4zM11%206h1v1h-1zM4%207h1v1h-1zM7%207h2v1h-2zM11%207h1v1h-1zM4%208h1v1h-1zM7%208h2v1h-2zM11%208h1v1h-1zM5%209h3v1h-3zM9%209h2v1h-2zM4%2010h8v1h-8zM12%2012h1v1h-1z%22%2F%3E%3Cpath%20fill%3D%22%23f8f1de%22%20d%3D%22M7%200h2v1h-2zM6%202h1v1h-1zM5%207h1v1h-1zM9%207h1v1h-1zM4%2012h7v1h-7zM4%2013h6v1h-6zM13%2013h1v1h-1zM4%2014h5v1h-5z%22%2F%3E%3Cpath%20fill%3D%22%23c8b48e%22%20d%3D%22M11%2012h1v1h-1zM10%2013h2v1h-2zM3%2014h1v1h-1zM9%2014h3v1h-3z%22%2F%3E%3Cpath%20fill%3D%22%2335a39b%22%20d%3D%22M3%2011h10v1h-10zM3%2012h1v1h-1zM3%2013h1v1h-1z%22%2F%3E%3Cpath%20fill%3D%22%23f0968a%22%20d%3D%22M4%209h1v1h-1zM11%209h1v1h-1z%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -16,14 +18,16 @@
       <div id="title-art" class="title-art" aria-hidden="true"></div>
       <button id="btn-start" class="btn-primary" type="button" data-cmd="confirm">はじめる</button>
       <p id="title-seed" class="title-seed">シード —</p>
+      <button id="btn-sound-title" class="btn-sound btn-sound-title" type="button" data-cmd="sound" aria-pressed="true">音：入</button>
       <div class="howto">
         <h2>あそびかた</h2>
         <ul>
-          <li>矢印キー・WASD・画面の ▲▼◀▶ で移動。敵に向かって進むと攻撃</li>
-          <li>Space・［待つ］でその場で1ターン待つ</li>
-          <li>階段の上で Enter・［降りる］で下の階へ</li>
+          <li>矢印キー・WASD・画面の ▲▼◀▶ で移動。押し続けると続けて歩く。敵に向かって進むと攻撃</li>
+          <li>Space・［待つ］でその場で1ターン待つ。待っていると、寄ってきた敵に先に攻撃される</li>
+          <li>休んで戻せる HP は1つの階で限りがある（「休」の数。降りると戻る）</li>
+          <li>階段の上で Enter・［降りる］で下の階へ。降りるとひと息ついて HP が少し戻る</li>
           <li>敵を倒すと経験値。たまるとレベルが上がって強くなる</li>
-          <li>HP が 0 になると冒険はおしまい</li>
+          <li>HP が 0 になると冒険はおしまい。M キーで音の入・切</li>
         </ul>
       </div>
     </section>
@@ -35,18 +39,22 @@
           <div class="hud-row">
             <span id="hud-floor" class="hud-floor">地下1階</span>
             <span id="hud-hp" class="hud-hp">HP 30/30</span>
+            <span id="hud-rest" class="hud-rest" title="この階で休んで戻せる HP">休 6</span>
             <div class="hpbar"><div id="hud-hpbar"></div></div>
           </div>
           <div class="hud-row">
             <span id="hud-level" class="hud-level">Lv 1</span>
             <span id="hud-exp" class="hud-exp">EXP 0（あと 10）</span>
             <div class="expbar"><div id="hud-expbar"></div></div>
+            <button id="btn-sound-game" class="btn-sound" type="button" data-cmd="sound" aria-pressed="true">♪入</button>
           </div>
         </div>
         <div class="map-area">
           <canvas id="map" width="240" height="176" aria-label="ダンジョンのマップ"></canvas>
         </div>
-        <ul id="messages" class="messages" aria-live="polite"></ul>
+        <div class="messages-box">
+          <ul id="messages" class="messages" aria-live="polite"></ul>
+        </div>
         <div class="controls">
           <div class="dpad">
             <button type="button" class="up" data-cmd="up" aria-label="上">▲</button>

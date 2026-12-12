@@ -7,7 +7,7 @@ import {
 /** レベル level になるのに必要な経験値の合計 */
 export function expForLevel(level) {
   if (level <= 1) return 0;
-  return (EXP_BASE * (level - 1) * (level + 2)) / 2;
+  return Math.floor((EXP_BASE * (level - 1) * (level + 2) * (level + 14)) / 32);
 }
 
 /** レベルごとの能力 */

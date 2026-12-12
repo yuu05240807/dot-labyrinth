@@ -6,13 +6,16 @@
 <title>スクリーンショット用</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
-  iframe { border: 0; width: 100vw; height: 100vh; dis  使い方：shot.html?scenario=title|play|stairs|gameover|levelup|enemies|messages&seed=数値&w=390&h=844（&font=wide で全角幅の和文フォント）
-: block; }
+  iframe { border: 0; width: 100vw; height: 100vh; display: block; }
 </style>
 </head>
 <body>
 <!--
-  使い方：shot.html?scenario=title|play|stairs|gameover&seed=数値&w=390&h=844
+  使い方：shot.html?scenario=title|play|stairs|gameover|levelup|enemies|messages|battle|many|sound&seed=数値&w=390&h=844
+        （&font=wide で全角幅の和文フォント）
+  battle：攻撃した瞬間の演出（白い点滅と黄色の数字、反撃の赤い点滅と赤い数字）を残して撮る。
+  many：1回の操作で5件以上のメッセージが出た場面（欄が上へ伸びてマップに重なる。指摘 No.11）。
+  sound：音を切った状態の表示（♪切）。
   実際のゲーム画面（src/index.html）を iframe で開き、キー入力を送って場面を作る。
   ヘッドレス Edge の --screenshot と --window-size で撮影する。
 -->
@@ -103,6 +106,35 @@
       for (const t of ['レベル3に上がった！ 最大HP+5 攻撃力+1 防御力+1', 'ひそみガニの攻撃！あなたは 4 のダメージを受けた。',
         '苔がめの攻撃！あなたは 5 のダメージを受けた。', 'レベル4に上がった！ 最大HP+5 攻撃力+1']) addMessage(g, t);
       app.render();
+    }
+    if (scenario === 'battle') {
+      // 演出は最大150ms で消えるため、requestAnimationFrame を止めて最初のコマを残す
+      win.requestAnimationFrame = () => 0;
+      center(g.map.rooms[0]);
+      const m = createMonster(93, g.player.x + 1, g.player.y, g.floor, 'shadowRat');
+      m.hp = 99; m.maxHp = 99;
+      g.monsters = [m];
+      updateVisibility(g);
+      key(win, 'ArrowRight');
+    }
+    if (scenario === 'many') {
+      // レベルが上がる直前に影ネズミ（HP1）を倒し、残りの3匹から攻撃を受ける
+      center(g.map.rooms[0]);
+      const x = g.player.x, y = g.player.y;
+      const rat = createMonster(94, x + 1, y, g.floor, 'shadowRat');
+      rat.hp = 1;
+      g.monsters = [
+        rat,
+        createMonster(95, x - 1, y, g.floor, 'shadowRat'),
+        createMonster(96, x, y + 1, g.floor, 'shadowRat'),
+        createMonster(97, x, y - 1, g.floor, 'shadowRat'),
+      ];
+      g.player.exp = 9;
+      updateVisibility(g);
+      key(win, 'ArrowRight');
+    }
+    if (scenario === 'sound') {
+      key(win, 'm');
     }
     if (scenario === 'gameover') {
       // HP を1にし、敵を隣に置いて待つ（敵の攻撃で倒れる）

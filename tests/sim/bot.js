@@ -138,7 +138,7 @@ export function decide(state, strategy, mem) {
 /** そのターンに主人公を倒した敵の名前（メッセージから読む） */
 function killerName(messages, from) {
   for (let i = messages.length - 1; i >= from; i--) {
-    const m = /^(.+?)の攻撃！/.exec(messages[i]);
+    const m = /^(.+?)の(?:攻撃|踏み込み)！/.exec(messages[i]);
     if (m) return m[1];
   }
   return '不明';

@@ -94,15 +94,33 @@ function distAt(state, dist, monster) {
   return dist[monster.y * state.map.width + monster.x];
 }
 
-/** 主人公を攻撃する（4.2） */
-function monsterAttack(state, monster) {
-  const { damage, killed } = attack(monster, state.player, state.rng);
-  addMessage(state, `${monster.name}の攻撃！あなたは ${damage} のダメージを受けた。`);
+/**
+ * 主人公を攻撃する（ポイント2 詳細設計 4.2、ポイント3 詳細設計 4.2）。
+ * lunge が true なら踏み込み（待っていた主人公の隣に歩いてきて、そのまま攻撃した）。
+ */
+function monsterAttack(state, monster, ctx, lunge = false) {
+  const p = state.player;
+  const { damage, killed } = attack(monster, p, state.rng);
+  const verb = lunge ? '踏み込み' : '攻撃';
+  addMessage(state, `${monster.name}の${verb}！あなたは ${damage} のダメージを受けた。`);
+  if (ctx && ctx.details) {
+    ctx.details.push({
+      type: 'hurt', sourceId: monster.id, kind: monster.kind,
+      from: { x: monster.x, y: monster.y }, at: { x: p.x, y: p.y }, damage, lunge,
+    });
+  }
+  const events = lunge ? ['lunge', 'hurt'] : ['hurt'];
   if (killed) {
     addMessage(state, 'あなたは倒れた……');
-    return ['hurt', 'playerKilled'];
+    events.push('playerKilled');
   }
-  return ['hurt'];
+  return events;
+}
+
+/** 歩いたあとの踏み込みの判定：主人公が待ったターンで、隣に来ていれば攻撃する */
+function afterStep(state, monster, ctx, events) {
+  if (ctx && ctx.waited && isAdjacent(state, monster)) return [...events, ...monsterAttack(state, monster, ctx, true)];
+  return events;
 }
 
 /** 距離マップに従って1歩近づく。動いたら true（4.2） */
@@ -127,10 +145,12 @@ function chaseStep(state, monster, dist) {
 }
 
 /** 影ネズミ：追いかける。遠ければうろつく */
-function ratAct(state, monster, dist) {
-  if (isAdjacent(state, monster)) return monsterAttack(state, monster);
+function ratAct(state, monster, dist, ctx) {
+  if (isAdjacent(state, monster)) return monsterAttack(state, monster, ctx);
   const d = distAt(state, dist, monster);
-  if (d >= 0 && d <= CHASE_DISTANCE) return [chaseStep(state, monster, dist) ? 'chase' : 'stay'];
+  if (d >= 0 && d <= CHASE_DISTANCE) {
+    return chaseStep(state, monster, dist) ? afterStep(state, monster, ctx, ['chase']) : ['stay'];
+  }
   if (state.rng.chance(WANDER_CHANCE)) {
     const { dx, dy } = state.rng.pick(DIRS);
     const nx = monster.x + dx;
@@ -145,18 +165,19 @@ function ratAct(state, monster, dist) {
 }
 
 /** ひそみガニ：眠って待ち伏せ、見えて近いと目を覚まし、2歩ずつ詰める */
-function crabAct(state, monster, dist) {
+function crabAct(state, monster, dist, ctx) {
   const d = distAt(state, dist, monster);
   if (!monster.awake) {
     const seen = state.visible && state.visible[monster.y * state.map.width + monster.x] === 1;
     if (seen && d >= 0 && d <= CRAB_WAKE_DISTANCE) {
       monster.awake = true;
       addMessage(state, `${monster.name}が飛び出してきた！`);
+      if (ctx && ctx.details) ctx.details.push({ type: 'wake', sourceId: monster.id, kind: monster.kind, at: { x: monster.x, y: monster.y } });
       return ['wake'];
     }
     return ['sleep'];
   }
-  if (isAdjacent(state, monster)) return monsterAttack(state, monster);
+  if (isAdjacent(state, monster)) return monsterAttack(state, monster, ctx);
   if (d >= 0 && d <= CHASE_DISTANCE) {
     let moved = false;
     for (let step = 0; step < CRAB_STEPS; step++) {
@@ -164,15 +185,15 @@ function crabAct(state, monster, dist) {
       moved = true;
       if (isAdjacent(state, monster)) break;
     }
-    return [moved ? 'chase' : 'stay'];
+    return moved ? afterStep(state, monster, ctx, ['chase']) : ['stay'];
   }
   monster.awake = false;
   return ['hide'];
 }
 
 /** 苔がめ：2ターンに1歩だけ近づく。隣なら毎ターン噛みつく。うろつかない */
-function turtleAct(state, monster, dist) {
-  if (isAdjacent(state, monster)) return monsterAttack(state, monster);
+function turtleAct(state, monster, dist, ctx) {
+  if (isAdjacent(state, monster)) return monsterAttack(state, monster, ctx);
   const d = distAt(state, dist, monster);
   if (d >= 0 && d <= CHASE_DISTANCE) {
     if (monster.rest) {
@@ -181,7 +202,7 @@ function turtleAct(state, monster, dist) {
     }
     if (chaseStep(state, monster, dist)) {
       monster.rest = true;
-      return ['chase'];
+      return afterStep(state, monster, ctx, ['chase']);
     }
   }
   return ['stay'];
@@ -191,9 +212,10 @@ const BEHAVIORS = { shadowRat: ratAct, lurkerCrab: crabAct, mossTurtle: turtleAc
 
 /**
  * 敵1体の行動。種類ごとの行動に振り分ける。メッセージは state.messages に加える。
+ * @param {{waited:boolean, details:Array}} [ctx] そのターンの文脈（ポイント3）。ないときは踏み込みなし、details なし
  * @returns {string[]} 出来事
  */
-export function monsterAct(state, monster, dist) {
+export function monsterAct(state, monster, dist, ctx) {
   const act = BEHAVIORS[monster.kind] || ratAct;
-  return act(state, monster, dist);
+  return act(state, monster, dist, ctx);
 }
