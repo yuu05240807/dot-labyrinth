@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>RUNNING</title>
+<style>body { font-family: monospace; background: #111; color: #ddd; margin: 0; } #game { border: 0; display: block; } pre { white-space: pre-wrap; }</style>
+</head>
+<body>
+<!--
+  操作の反応の測定（ポイント3 要件追加 調査1、M-1〜M-5）。実際のゲーム画面（src/index.html）を iframe で開いて測る。
+  使い方：
+    latency.html?mode=latency  … M-1。--virtual-time-budget を付けずに開く（performance.now で実時間を測る。
+                                  iframe の load の中で同期に測り終え、親ページの load の前に結果を書く）
+    latency.html?mode=hold     … M-2〜M-5。--virtual-time-budget=20000 を付けて開く（押しっぱなしの間の歩数を、仮想時間で数える）
+-->
+<iframe id="game" style="width:390px;height:844px"></iframe>
+<pre id="results">RUNNING</pre>
+<script type="module">
+  import { TILE_FLOOR } from '../../src/js/core/constants.js';
+  import { updateVisibility } from '../../src/js/core/game.js';
+  const params = new URLSearchParams(location.search);
+  const mode = params.get('mode') || 'latency';
+  const frame = document.getElementById('game');
+  const out = document.getElementById('results');
+  const lines = [];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function openMap(g) {
+    // 外周以外をすべて床にし、敵を消す（押しっぱなしで歩き続けられる場面）
+    const { width, height, tiles } = g.map;
+    for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) tiles[y * width + x] = TILE_FLOOR;
+    g.map.stairs = { x: 0, y: 0 };
+    g.monsters = [];
+    g.player.x = 1;
+    g.player.y = 15;
+    updateVisibility(g);
+  }
+
+  function setup(win) {
+    const app = win.__dotLabyrinth;
+    const doc = win.document;
+    const key = (k, type = 'keydown', repeat = false) => win.dispatchEvent(new win.KeyboardEvent(type, { key: k, repeat, bubbles: true, cancelable: true }));
+    const pointer = (el, type) => el.dispatchEvent(new win.PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', isPrimary: true }));
+    return { app, doc, key, pointer };
+  }
+
+  async function measureLatency(win) {
+    const { app, key } = setup(win);
+    key('Enter');
+    const g = app.game;
+    g.player.maxHp = 99999;
+    g.player.hp = 99999;
+    const times = [];
+    const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'];
+    for (let i = 0; i < 400; i++) {
+      const k = keys[Math.floor(i / 3) % 4];
+      const t0 = performance.now();
+      key(k);
+      key(k, 'keyup');
+      times.push(performance.now() - t0);
+      if (app.game.status !== 'playing') break;
+    }
+    times.sort((a, b) => a - b);
+    const avg = times.reduce((a, b) => a + b, 0) / times.length;
+    lines.push(`MEASURE M-1 キー入力から、マップと情報欄を描き終えるまで（同期の処理）：${times.length}回、平均 ${avg.toFixed(3)} ms、`
+      + `中央値 ${times[Math.floor(times.length / 2)].toFixed(3)} ms、95% ${times[Math.floor(times.length * 0.95)].toFixed(3)} ms、最大 ${times[times.length - 1].toFixed(3)} ms`);
+    lines.push(`RESULT M-1 ${avg <= 16 && times[times.length - 1] <= 50 ? 'OK' : 'NG'} 目標：平均 16 ms 以下、最大 50 ms 以下`);
+  }
+
+  async function measureHold(win) {
+    const { app, doc, key, pointer } = setup(win);
+    key('Enter');
+    const g = () => app.game;
+    // H-1：キーを 1000 ms 押しっぱなし（OS のキーリピートなし）
+    openMap(g());
+    app.render();
+    let x0 = g().player.x;
+    key('ArrowRight');
+    const first = g().player.x - x0;
+    const samples = [];
+    for (let t = 0; t <= 1000; t += 10) { samples.push([t, g().player.x - x0]); await sleep(10); }
+    key('ArrowRight', 'keyup');
+    const after = g().player.x - x0;
+    await sleep(300);
+    const afterRelease = g().player.x - x0;
+    const startAt = (samples.find(([, n]) => n >= 2) || [null])[0];
+    const steps1000 = samples[samples.length - 1][1];
+    lines.push(`MEASURE M-2 キーを押した瞬間の歩数 ${first}、1000 ms 押しっぱなしの歩数 ${steps1000}、2歩目までの時間 ${startAt === null ? 'なし' : `${startAt} ms`}、離したあと 300 ms で増えた歩数 ${afterRelease - after}（OS のキーリピートなし）`);
+    // 2歩目以降の速さ（2歩目から 1000 ms までの歩数 ÷ 時間）
+    let rate = 0;
+    if (startAt !== null && steps1000 > 2) rate = (steps1000 - 2) / ((1000 - startAt) / 1000);
+    lines.push(`MEASURE M-2 連続移動の速さ ${rate.toFixed(1)} 歩/秒`);
+    lines.push(`RESULT M-2 ${first === 1 && startAt !== null && startAt <= 250 && rate >= 8 && afterRelease === after ? 'OK' : 'NG'} 目標：押した瞬間に1歩、250 ms 以内に連続移動、毎秒8歩以上、離すと止まる`);
+
+    // H-2：Windows の既定に近いキーリピート（500 ms 後に 30 回/秒の keydown repeat）を送ったとき
+    openMap(g());
+    app.render();
+    x0 = g().player.x;
+    key('ArrowRight');
+    let tt = 0;
+    while (tt < 1000) {
+      await sleep(tt < 500 ? 500 : 33);
+      tt += tt < 500 ? 500 : 33;
+      key('ArrowRight', 'keydown', true);
+    }
+    key('ArrowRight', 'keyup');
+    const withOs = g().player.x - x0;
+    lines.push(`MEASURE M-2 OS のキーリピート（500 ms 後に 30 回/秒）がある場合の、1000 ms の歩数 ${withOs}`);
+    lines.push(`RESULT M-2b ${Math.abs(withOs - steps1000) <= 1 && steps1000 > 1 ? 'OK' : 'NG'} 目標：OS のキーリピートの有無で歩数が変わらない（差 1 歩以内）`);
+
+    // H-3：画面のボタン（▶）を指で押す（pointerdown）→ 1000 ms 押したまま → 指を離す（pointerup → click）
+    openMap(g());
+    app.render();
+    x0 = g().player.x;
+    const btn = doc.querySelector('[data-cmd="right"]');
+    pointer(btn, 'pointerdown');
+    const touchFirst = g().player.x - x0;
+    await sleep(1000);
+    const touchHold = g().player.x - x0;
+    pointer(btn, 'pointerup');
+    btn.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true }));
+    const touchAll = g().player.x - x0;
+    await sleep(300);
+    const touchAfter = g().player.x - x0;
+    lines.push(`MEASURE M-3 指が触れた瞬間の歩数 ${touchFirst}、1000 ms 押したままの歩数 ${touchHold}、指を離して click が来たあとの歩数 ${touchAll}、離したあと 300 ms ${touchAfter}`);
+    lines.push(`RESULT M-3 ${touchFirst === 1 && touchHold >= 8 && touchAll === touchHold && touchAfter === touchAll ? 'OK' : 'NG'} 目標：触れた瞬間に1歩、長押しで連続移動、離したあとの click で余分に動かない`);
+    // 長押しのメニュー、文字の選択、拡大
+    const ev = new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    btn.dispatchEvent(ev);
+    const cs = win.getComputedStyle(btn);
+    const ctl = win.getComputedStyle(doc.querySelector('.controls'));
+    lines.push(`MEASURE M-3 長押しのメニューを止めている ${ev.defaultPrevented}、ボタンの touch-action ${cs.touchAction}、user-select ${cs.userSelect || cs.webkitUserSelect}、`
+      + `-webkit-touch-callout ${cs.webkitTouchCallout || '（未対応）'}、操作欄の touch-action ${ctl.touchAction}、viewport ${doc.querySelector('meta[name=viewport]').content}`);
+
+    // H-4：連続移動は敵が見えたら止まる
+    openMap(g());
+    const m = { id: 900, kind: 'shadowRat', name: '影ネズミ', x: 12, y: 15, hp: 99, maxHp: 99, atk: 1, def: 0, floor: 1 };
+    g().monsters = [m];
+    // 最初は見えない位置（視界の外）
+    m.x = 20;
+    updateVisibility(g());
+    app.render();
+    x0 = g().player.x;
+    key('ArrowRight');
+    await sleep(2000);
+    key('ArrowRight', 'keyup');
+    const seenAt = g().player.x;
+    const visible = g().visible[m.y * g().map.width + m.x] === 1;
+    lines.push(`MEASURE M-4 敵が 19 マス先にいる直線で押しっぱなし 2000 ms：歩数 ${seenAt - x0}、止まった位置で敵が見えている ${visible}、敵との距離 ${Math.abs(m.x - g().player.x)}`);
+    lines.push(`RESULT M-4 ${visible && Math.abs(m.x - g().player.x) >= 2 ? 'OK' : 'NG'} 目標：敵が新しく見えたら止まり、ぶつかるまで進まない`);
+
+    // H-5：演出の途中の入力（攻撃した直後に次のキー）
+    openMap(g());
+    const r = { id: 901, kind: 'shadowRat', name: '影ネズミ', x: 2, y: 15, hp: 99, maxHp: 99, atk: 1, def: 0, floor: 1 };
+    g().monsters = [r];
+    updateVisibility(g());
+    app.render();
+    const turn0 = g().turn;
+    key('ArrowRight');
+    key('ArrowRight', 'keyup');
+    const fxActive = typeof app.effectsActive === 'function' ? app.effectsActive() : null;
+    key('ArrowDown');
+    key('ArrowDown', 'keyup');
+    const turn1 = g().turn;
+    const fxAfter = typeof app.effectsActive === 'function' ? app.effectsActive() : null;
+    lines.push(`MEASURE M-5 攻撃の直後（演出中=${fxActive}）に次のキー：ターン ${turn0}→${turn1}（2回とも処理された=${turn1 - turn0 === 2}）、次の操作のあと前の演出が残っていない=${fxAfter === null ? '演出なし' : !fxAfter || 'のこり'}`);
+    lines.push(`RESULT M-5 ${turn1 - turn0 === 2 ? 'OK' : 'NG'} 目標：演出の途中の入力を捨てず、待たせない`);
+  }
+
+  frame.onload = async () => {
+    try {
+      if (mode === 'latency') await measureLatency(frame.contentWindow);
+      else await measureHold(frame.contentWindow);
+    } catch (e) {
+      lines.push(`ERROR ${e && e.stack ? e.stack : e}`);
+    }
+    out.textContent = lines.join('\n');
+    document.title = 'DONE';
+  };
+  frame.src = `../../src/index.html?seed=20261211&t=${Date.now()}`;
+</script>
+</body>
+</html>
