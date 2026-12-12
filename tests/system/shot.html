@@ -89,14 +89,14 @@
       key(win, 'ArrowRight');
     }
     if (scenario === 'enemies') {
-      // 地下3階：左にひそみガニ、右に苔がめを置いて1ターン待つ（ひそみガニが飛び出す）
-      setupFloor(g, 3);
-      addMessage(g, '地下3階に降りた。');
+      // 地下4階（苔がめは4階から）：左にひそみガニ、右に苔がめを置いて1ターン待つ（ひそみガニが飛び出す）
+      setupFloor(g, 4);
+      addMessage(g, '地下4階に降りた。');
       const room = g.map.rooms.find((r) => r.w >= 7) || g.map.rooms[0];
       center(room);
       g.monsters = [
-        createMonster(91, g.player.x - 3, g.player.y, 3, 'lurkerCrab'),
-        createMonster(92, g.player.x + 3, g.player.y, 3, 'mossTurtle'),
+        createMonster(91, g.player.x - 3, g.player.y, 4, 'lurkerCrab'),
+        createMonster(92, g.player.x + 3, g.player.y, 4, 'mossTurtle'),
       ];
       updateVisibility(g);
       key(win, ' ');

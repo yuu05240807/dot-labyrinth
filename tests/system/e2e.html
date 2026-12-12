@@ -24,6 +24,9 @@
   import { TILE_WALL } from '../../src/js/core/constants.js';
   import { createMonster } from '../../src/js/core/monster.js';
   import { computeCamera, TILE_PX } from '../../src/js/ui/render.js';
+  import { faviconHref } from '../../src/js/ui/sprites.js';
+  import { batchMessages } from '../../src/js/core/game.js';
+  import { REPEAT_DELAY_MS, REPEAT_INTERVAL_MS } from '../../src/js/ui/input.js';
 
   const params = new URLSearchParams(location.search);
   const W = Number(params.get('w') || 1280);
@@ -55,7 +58,14 @@
   let app = win.__dotLabyrinth;
   const $ = (id) => doc.getElementById(id);
   const g = () => app.game;
-  const key = (k) => win.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  // 1回押して離す（ポイント3：押しっぱなしは keyup まで繰り返すため、通常の操作は keydown と keyup を続けて送る）
+  const key = (k) => {
+    win.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    win.dispatchEvent(new win.KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true }));
+  };
+  const keyDown = (k) => win.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const keyUp = (k) => win.dispatchEvent(new win.KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true }));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const click = (sel) => doc.querySelector(sel).click();
   const shown = (el) => !el.hidden && win.getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0;
   const pos = () => ({ x: g().player.x, y: g().player.y });
@@ -114,7 +124,7 @@
     });
 
     test('ST-04 N-04 ゲーム画面：情報欄・マップ・メッセージ欄・操作ボタンがすべて画面内に収まる', () => {
-      for (const sel of ['.hud', '#map', '#messages', '.dpad', '#btn-descend',
+      for (const sel of ['.hud', '#map', '#messages', '.dpad', '#btn-descend', '#hud-rest', '#btn-sound-game',
         '[data-cmd="up"]', '[data-cmd="down"]', '[data-cmd="left"]', '[data-cmd="right"]', '[data-cmd="wait"]']) {
         assert.ok(inViewport(doc.querySelector(sel)), `${sel} ${JSON.stringify(doc.querySelector(sel).getBoundingClientRect())}`);
       }
@@ -144,7 +154,7 @@
     test('ST-07 F-01 F-14 部屋と通路のマップが描かれ、まだ見ていない場所は黒い', () => {
       assert.ok(g().map.rooms.length >= 4);
       const p = pos();
-      assert.deepEqual(mapPixel(p.x, p.y), [0x3f, 0xa3, 0x4d, 255], '主人公');
+      assert.deepEqual(mapPixel(p.x, p.y, 5, 2), [0xe8, 0xb1, 0x3c, 255], '主人公（帽子のからし色）');
       // 見ていないマスを表示範囲の中から1つ探す
       const cam = computeCamera(p.x, p.y, g().map.width, g().map.height);
       let found = null;
@@ -221,7 +231,7 @@
       const m = { id: 98, kind: 'shadowRat', name: '影ネズミ', x: p.x + 1, y: p.y, hp: 6, maxHp: 6, atk: 2, def: 0 };
       g().monsters = [m];
       app.render();
-      assert.deepEqual(mapPixel(m.x, m.y, 4, 6), [0x4b, 0x34, 0x70, 255], '敵が描かれている');
+      assert.deepEqual(mapPixel(m.x, m.y, 8, 8), [0xa2, 0x7a, 0xd6, 255], '敵が描かれている（影ネズミの体の紫）');
       key('ArrowRight');
       assert.deepEqual(pos(), p, '攻撃なので動かない');
       assert.between(m.hp, 1, 3);
@@ -331,16 +341,16 @@
       assert.equal(g().player.level, 2);
       assert.equal(g().player.exp, 14, '地下3階の影ネズミは経験値5');
       assert.equal($('hud-level').textContent, 'Lv 2');
-      assert.equal($('hud-exp').textContent, 'EXP 14（あと 11）');
-      assert.equal($('hud-hp').textContent, `HP ${g().player.hp}/35`);
+      assert.equal($('hud-exp').textContent, 'EXP 14（あと 12）');
+      assert.equal($('hud-hp').textContent, `HP ${g().player.hp}/36`);
       assert.includes($('messages').textContent, '影ネズミを倒した。経験値を 5 得た。');
       const last = $('messages').lastElementChild;
-      assert.equal(last.textContent, 'レベル2に上がった！ 最大HP+5 攻撃力+1');
-      assert.equal(last.className, 'latest');
+      assert.equal(last.textContent, 'レベル2に上がった！ 最大HP+6 攻撃力+1');
+      assert.ok(last.classList.contains('latest') && last.classList.contains('now'), last.className);
       const v = latestFullyVisible();
       assert.ok(v.ok, `レベルアップの文が欄の中に見える ${JSON.stringify(v)}`);
       const bar = $('hud-expbar').getBoundingClientRect().width / $('hud-expbar').parentElement.getBoundingClientRect().width;
-      assert.between(bar, 0.25, 0.35, '経験値バー（15 のうち 4）');
+      assert.between(bar, 0.2, 0.3, '経験値バー（16 のうち 4）');
     });
 
     test('ST-24 F-18 F-05 ひそみガニと苔がめが自分の絵で描かれ、ひそみガニは見つけると飛び出して2歩ずつ、苔がめは2ターンに1歩だけ近づく', () => {
@@ -350,11 +360,11 @@
       placeInRoom(idx);
       const p = pos();
       const crab = createMonster(91, p.x - 3, p.y, 3, 'lurkerCrab');
-      const turtle = createMonster(92, p.x + 3, p.y, 3, 'mossTurtle');
+      const turtle = createMonster(92, p.x + 3, p.y, 4, 'mossTurtle');
       g().monsters = [crab, turtle];
       app.render();
-      assert.deepEqual(mapPixel(crab.x, crab.y, 4, 4), [0x8f, 0x8a, 0x80, 255], 'ひそみガニの甲羅');
-      assert.deepEqual(mapPixel(turtle.x, turtle.y, 2, 6), [0x7a, 0x55, 0x30, 255], '苔がめの甲羅');
+      assert.deepEqual(mapPixel(crab.x, crab.y, 8, 8), [0xac, 0xa6, 0x9c, 255], 'ひそみガニの甲羅');
+      assert.deepEqual(mapPixel(turtle.x, turtle.y, 5, 10), [0xa8, 0x74, 0x3f, 255], '苔がめの甲羅');
       const d = (m) => Math.abs(m.x - g().player.x) + Math.abs(m.y - g().player.y);
       key(' ');
       assert.includes($('messages').textContent, 'ひそみガニが飛び出してきた！');
@@ -392,6 +402,135 @@
       note(`${label}：メッセージ欄の幅 ${Math.round($('messages').getBoundingClientRect().width)}px、4件の行数 ${lines.join('・')}、「あいうえお」の幅 ${kana.toFixed(1)}px、フォント ${win.getComputedStyle($('messages')).fontFamily}`);
     });
 
+    // ---- ポイント3 ----
+    test('ST-27 F-29 No.11 1回の操作で5件以上の文が出ても、すべて画面内に読める。欄は上へ伸び、操作ボタンには重ならない', () => {
+      placeInRoom(0);
+      const p = pos();
+      const boxBefore = doc.querySelector('.messages-box').getBoundingClientRect();
+      g().monsters = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy], i) => ({
+        id: 200 + i, kind: 'shadowRat', name: '影ネズミ', x: p.x + dx, y: p.y + dy, hp: 30, maxHp: 30, atk: 1, def: 0, floor: g().floor,
+      }));
+      g().player.hp = g().player.maxHp;
+      updateVisibility(g());
+      key('ArrowRight');
+      const batch = batchMessages(g());
+      assert.ok(batch.length >= 5, `その操作の文 ${batch.length}件`);
+      const ul = $('messages');
+      const lis = [...ul.children].slice(-batch.length);
+      assert.deepEqual(lis.map((li) => li.textContent), batch, 'その操作の文がすべて欄にある');
+      const ur = ul.getBoundingClientRect();
+      for (const li of lis) {
+        const r = li.getBoundingClientRect();
+        assert.ok(r.top >= ur.top - 0.5 && r.bottom <= ur.bottom + 0.5, `欄の中：${li.textContent}`);
+        assert.ok(r.top >= -0.5 && r.bottom <= H + 0.5, `画面の中：${li.textContent}`);
+      }
+      const boxAfter = doc.querySelector('.messages-box').getBoundingClientRect();
+      assert.equal(Math.round(boxAfter.top), Math.round(boxBefore.top), '欄の枠の位置は変わらない（配置が動かない）');
+      assert.ok(Math.abs(ur.bottom - boxAfter.bottom) < 1, '一覧の下端は枠の下端にそろう');
+      const linesH = lis.reduce((s, li) => s + li.getBoundingClientRect().height, 0);
+      if (linesH > boxAfter.height - 14) assert.ok(ur.top < boxAfter.top - 1, `文が枠に入りきらないので上へ伸びている（一覧 ${Math.round(ur.top)}、枠 ${Math.round(boxAfter.top)}）`);
+      else assert.ok(Math.abs(ur.top - boxAfter.top) < 1, '枠に入りきるときは伸びない（PC の8行の枠など）');
+      const ctl = doc.querySelector('.controls').getBoundingClientRect();
+      const descend = $('btn-descend').getBoundingClientRect();
+      const dpadTop = Math.min(ctl.top, descend.top);
+      if (ctl.top >= boxAfter.bottom - 1) assert.ok(ur.bottom <= dpadTop + 0.5, '操作ボタンに重ならない');
+      assert.ok(doc.documentElement.scrollHeight <= H, `縦にはみ出さない ${doc.documentElement.scrollHeight}`);
+      note(`${label}：1回の操作で ${batch.length}件、一覧の高さ ${Math.round(ur.height)}px（枠 ${Math.round(boxAfter.height)}px）`);
+    });
+
+    test('ST-28 F-28 音の切り替え：ゲーム画面の［♪］ボタンと M キーで入・切が変わり、表示と aria-pressed が変わる。ボタンは画面内', () => {
+      const b = $('btn-sound-game');
+      assert.ok(inViewport(b), `♪ボタンが画面内 ${JSON.stringify(b.getBoundingClientRect())}`);
+      assert.ok(inViewport($('hud-rest')), '休める量が画面内');
+      assert.equal(b.textContent, '♪入');
+      assert.equal(b.getAttribute('aria-pressed'), 'true');
+      const turn = g().turn;
+      click('#btn-sound-game');
+      assert.equal(app.audio.enabled, false);
+      assert.equal(b.textContent, '♪切');
+      assert.equal(b.getAttribute('aria-pressed'), 'false');
+      assert.equal($('btn-sound-title').textContent, '音：切', 'タイトルのボタンも同じ設定を表す');
+      key('m');
+      assert.equal(app.audio.enabled, true);
+      assert.equal(b.textContent, '♪入');
+      assert.equal(g().turn, turn, '音の切り替えではターンが進まない');
+      assert.ok(doc.documentElement.scrollWidth <= W && doc.documentElement.scrollHeight <= H, 'はみ出さない');
+      note(`${label}：AudioContext ${app.audio.context ? `あり（${app.audio.context.state}）` : 'なし'}、最後に鳴らそうとした音 ${app.audio.lastPlayed.join(',') || 'なし'}`);
+    });
+
+    test('ST-29 F-21 情報欄に休める量「休 N」が出て、待ち続けて使い切ると「休 0」になり知らせが出る', () => {
+      placeInRoom(0);
+      const cap = g().restLeft;
+      assert.equal($('hud-rest').textContent, `休 ${cap}`);
+      g().player.hp = 1;
+      let n = 0;
+      while (g().restLeft > 0 && n < 1000) { key(' '); n++; }
+      assert.equal($('hud-rest').textContent, '休 0');
+      assert.ok($('hud-rest').classList.contains('empty'));
+      assert.includes($('messages').textContent, 'この階では、もう体を休められない。');
+      assert.equal(g().player.hp, 1 + cap);
+      g().player.hp = g().player.maxHp;
+      app.render();
+      note(`${label}：休める量 ${cap}、使い切るまで ${n} ターン`);
+    });
+
+    test('ST-30 F-27 攻撃すると、当たったマスが光り、ダメージの数字が出て、150 ms ほどで消える', async () => {
+      placeInRoom(0);
+      const p = pos();
+      const m = { id: 210, kind: 'shadowRat', name: '影ネズミ', x: p.x + 1, y: p.y, hp: 99, maxHp: 99, atk: 1, def: 0, floor: g().floor };
+      g().monsters = [m];
+      updateVisibility(g());
+      app.render();
+      const corner = () => mapPixel(m.x, m.y, 1, 14); // 敵の絵がない左下の角（床）
+      const before = corner();
+      key('ArrowRight');
+      assert.ok(app.effectsActive(), '演出が始まった');
+      const lit = corner();
+      assert.ok(lit[0] > before[0] + 60, `当たったマスが光る ${before} → ${lit}`);
+      await sleep(400);
+      assert.equal(app.effectsActive(), false, '演出は終わっている');
+      const after = corner();
+      assert.deepEqual(after, before, `元の床に戻る ${after}`);
+      note(`${label}：光る前 ${before.slice(0, 3)}、光った瞬間 ${lit.slice(0, 3)}、400 ms 後 ${after.slice(0, 3)}`);
+    });
+
+    test('ST-31 F-26 キーの押しっぱなしと、画面のボタンの長押しで続けて歩き、離すと止まる', async () => {
+      // 横に長く歩ける部屋を選ぶ
+      const rooms = g().map.rooms;
+      const idx = rooms.reduce((a, r, i) => (r.w > rooms[a].w ? i : a), 0);
+      const r = rooms[idx];
+      g().monsters = [];
+      g().player.x = r.x;
+      g().player.y = r.y + Math.floor(r.h / 2);
+      updateVisibility(g());
+      app.render();
+      const x0 = pos().x;
+      keyDown('ArrowRight');
+      assert.equal(pos().x, x0 + 1, '押した瞬間に1歩');
+      await sleep(REPEAT_DELAY_MS + REPEAT_INTERVAL_MS * 2 + 50);
+      keyUp('ArrowRight');
+      const held = pos().x - x0;
+      assert.ok(held >= 3, `押しっぱなしで続けて歩く（${held}歩）`);
+      const stopX = pos().x;
+      await sleep(400);
+      assert.equal(pos().x, stopX, '離すと止まる');
+      // ボタンの長押し（pointerdown → 待つ → pointerup）
+      const btn = doc.querySelector('[data-cmd="left"]');
+      const x1 = pos().x;
+      const pe = (type) => new win.PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', button: 0 });
+      btn.dispatchEvent(pe('pointerdown'));
+      assert.equal(pos().x, x1 - 1, '指が触れた瞬間に1歩');
+      await sleep(REPEAT_DELAY_MS + REPEAT_INTERVAL_MS * 2 + 50);
+      btn.dispatchEvent(pe('pointerup'));
+      btn.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true }));
+      const pressed = x1 - pos().x;
+      assert.ok(pressed >= 3, `長押しで続けて歩く（${pressed}歩）`);
+      const stop2 = pos().x;
+      await sleep(400);
+      assert.equal(pos().x, stop2, '指を離すと止まる。そのあとの click で余分に動かない');
+      note(`${label}：押しっぱなし ${held}歩、長押し ${pressed}歩（どちらも約 ${REPEAT_DELAY_MS + REPEAT_INTERVAL_MS * 2 + 50} ms）`);
+    });
+
     test('ST-17 F-11 F-17 HP が0になるとゲームオーバー画面が出て、到達階・到達レベルなどが表示される', () => {
       placeInRoom(0);
       const p = pos();
@@ -406,7 +545,7 @@
       assert.equal($('go-level').textContent, 'レベル 2', 'ST-23 でレベル2になっている');
       assert.equal($('go-kills').textContent, String(g().kills));
       assert.equal($('go-seed').textContent, String(SEED));
-      assert.equal($('hud-hp').textContent, 'HP 0/35');
+      assert.equal($('hud-hp').textContent, 'HP 0/36');
       assert.ok(inViewport($('btn-retry')), 'もう一度ボタンが画面内');
     });
 
@@ -452,12 +591,16 @@
       assert.ok(shown($('screen-game')));
     });
 
-    test('ST-21 N-01 N-02 ビルドなしの ES モジュールで動き、画像要素や CSS の画像参照がない', () => {
+    test('ST-21 N-01 N-02 No.5 ビルドなしの ES モジュールで動き、画像要素や CSS の画像参照がない。favicon は data: URI の SVG', () => {
       // file:// では Resource Timing が記録されないため、src/ のファイル一覧は PowerShell で別に確認する
       const script = doc.querySelector('script[type="module"]');
       assert.equal(script.getAttribute('src'), 'js/ui/main.js');
       assert.ok(app && typeof app.handleCommand === 'function', 'main.js が動いていない');
-      assert.equal(doc.querySelectorAll('img, picture, svg image, link[rel~="icon"]').length, 0);
+      assert.equal(doc.querySelectorAll('img, picture, svg image').length, 0);
+      // ポイント3（No.5）：favicon は画像ファイルではなく、主人公の絵から作った data: URI の SVG
+      const icons = doc.querySelectorAll('link[rel~="icon"]');
+      assert.equal(icons.length, 1, 'favicon の link が1つ');
+      assert.equal(icons[0].getAttribute('href'), faviconHref(), 'favicon は faviconHref() と同じ data: URI');
       let rules = 0;
       for (const sheet of doc.styleSheets) {
         for (const rule of sheet.cssRules) {

@@ -5,7 +5,7 @@ import { createRenderer } from './render.js';
 import { createHud, formatFloor } from './hud.js';
 import { bindInput, commandToAction } from './input.js';
 import { SPRITES, createSpriteCanvas } from './sprites.js';
-import { createEffects } from './effects.js';
+import { createEffects, FX_MAX_MS } from './effects.js';
 import { createAudio } from './audio.js';
 
 /** タイトル画面に並べる絵と倍率 */
@@ -61,6 +61,7 @@ export function createApp({ doc, win, fixedSeed, newSeed, audioFactory }) {
   const audio = createAudio({ factory: audioFactory || null });
   const now = () => (win.performance ? win.performance.now() : Date.now());
   let raf = null;
+  let endTimer = null;
 
   // タイトル画面の絵
   const art = $('title-art');
@@ -93,8 +94,20 @@ export function createApp({ doc, win, fixedSeed, newSeed, audioFactory }) {
     hud.update(app.game);
   }
 
-  /** 演出が残っている間、requestAnimationFrame で描き続ける */
+  /** 演出の終わりに、演出なしで描き直す（requestAnimationFrame が動かない環境でも必ず消すため） */
+  function finishEffects() {
+    endTimer = null;
+    if (!app.game || effects.active(now())) return;
+    effects.clear();
+    renderer.draw(app.game, null);
+  }
+
+  /** 演出が残っている間、requestAnimationFrame で描き続ける。終わりは setTimeout でも確かめる */
   function scheduleEffects() {
+    if (win.setTimeout) {
+      if (endTimer !== null && win.clearTimeout) win.clearTimeout(endTimer);
+      endTimer = win.setTimeout(finishEffects, FX_MAX_MS + 20);
+    }
     if (raf !== null || !win.requestAnimationFrame) return;
     raf = win.requestAnimationFrame(function tick() {
       raf = null;
