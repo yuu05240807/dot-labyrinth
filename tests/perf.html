@@ -25,10 +25,10 @@
 
   // PERF-01：1回の操作（主人公＋敵の行動＋視界）＋描画（Canvas と HUD）の時間
   const box = document.createElement('div');
-  box.innerHTML = '<span id="f"></span><span id="h"></span><div id="b"></div><ul id="m"></ul><button id="d"></button>';
+  box.innerHTML = '<span id="f"></span><span id="h"></span><div id="b"></div><ul id="m"></ul><button id="d"></button><span id="lv"></span><span id="ex"></span><div id="eb"></div>';
   document.body.appendChild(box);
   const q = (id) => box.querySelector(`#${id}`);
-  const hud = createHud({ floor: q('f'), hp: q('h'), hpBar: q('b'), messages: q('m'), descend: q('d') });
+  const hud = createHud({ floor: q('f'), hp: q('h'), hpBar: q('b'), messages: q('m'), descend: q('d'), level: q('lv'), exp: q('ex'), expBar: q('eb') });
   const canvas = document.createElement('canvas');
   const renderer = createRenderer(canvas);
   const g = createGame(7);

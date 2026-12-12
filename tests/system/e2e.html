@@ -13,14 +13,16 @@
 <!--
   総合テスト：実際のゲーム画面（src/index.html）を iframe で開き、キー入力とボタンのクリックで操作して確かめる。
   使い方：e2e.html?w=1280&h=800（PC 相当）／e2e.html?w=390&h=844（スマホ相当）
+  font=wide を付けると、iframe の中のページの文字を全角幅の和文フォント（Noto Sans JP。Android と同じく仮名が全角幅）にする（指摘 No.1 の確認）。
   iframe の大きさを w×h に固定するので、ヘッドレス Edge のウィンドウ幅の下限に関係なく、その画面幅でのレイアウトを確かめられる。
 -->
 <iframe id="game"></iframe>
 <pre id="results">RUNNING</pre>
 <script type="module">
   import { describe, test, assert, run, note } from '../lib/runner.js';
-  import { createGame, updateVisibility } from '../../src/js/core/game.js';
+  import { createGame, updateVisibility, setupFloor, addMessage } from '../../src/js/core/game.js';
   import { TILE_WALL } from '../../src/js/core/constants.js';
+  import { createMonster } from '../../src/js/core/monster.js';
   import { computeCamera, TILE_PX } from '../../src/js/ui/render.js';
 
   const params = new URLSearchParams(location.search);
@@ -30,11 +32,19 @@
   const frame = document.getElementById('game');
   frame.style.width = `${W}px`;
   frame.style.height = `${H}px`;
-  const label = `${W}x${H}`;
+  const WIDE = params.get('font') === 'wide';
+  const label = `${W}x${H}${WIDE ? '（全角幅フォント）' : ''}`;
 
   function load() {
     return new Promise((resolve) => {
-      frame.onload = () => resolve();
+      frame.onload = () => {
+        if (WIDE) {
+          const st = frame.contentDocument.createElement('style');
+          st.textContent = '* { font-family: "Noto Sans JP", sans-serif !important; }';
+          frame.contentDocument.head.appendChild(st);
+        }
+        resolve();
+      };
       frame.src = `../../src/index.html?seed=${SEED}&t=${Date.now()}`;
     });
   }
@@ -88,6 +98,13 @@
       assert.ok(doc.documentElement.scrollWidth <= W, `横幅 ${doc.documentElement.scrollWidth}`);
     });
 
+    test('ST-22 指摘No.2 タイトル画面に、これから始めるゲームのシードが表示され、そのシードで始まる', () => {
+      assert.equal($('title-seed').textContent, `シード ${SEED}`);
+      assert.ok(inViewport($('title-seed')), 'シードが画面内');
+      assert.equal(app.nextSeed, SEED);
+      assert.equal(doc.querySelectorAll('#title-art canvas').length, 4, 'タイトルの絵（旅人と敵3種類）');
+    });
+
     test('ST-03 F-12 F-13 Enter キーでゲームが始まる', () => {
       key('Enter');
       assert.equal(app.screen, 'playing');
@@ -107,7 +124,11 @@
       note(`${label}：マップの表示サイズ ${Math.round(r.width)}×${Math.round(r.height)}px、ボタン ${Math.round(doc.querySelector('[data-cmd="up"]').getBoundingClientRect().width)}px 角`);
     });
 
-    test('ST-05 F-09 F-10 階数・HP・最初のメッセージが表示される', () => {
+    test('ST-05 F-09 F-10 F-17 階数・HP・レベル・経験値・最初のメッセージが表示される', () => {
+      assert.equal(g().seed, SEED, 'タイトルに出したシードで始まっている');
+      assert.equal($('hud-level').textContent, 'Lv 1');
+      assert.equal($('hud-exp').textContent, 'EXP 0（あと 10）');
+      assert.ok(inViewport($('hud-level')) && inViewport($('hud-exp')), 'レベルと経験値が画面内');
       assert.equal($('hud-floor').textContent, '地下1階');
       assert.equal($('hud-hp').textContent, 'HP 30/30');
       assert.includes($('messages').textContent, '地下1階。階段を探して');
@@ -279,7 +300,99 @@
       assert.equal($('hud-floor').textContent, '地下3階');
     });
 
-    test('ST-17 F-11 HP が0になるとゲームオーバー画面が出て、到達階などが表示される', () => {
+    test('ST-26 F-19 N-06 画面で降りた地下3階の敵の種類と位置が、同じシードの core と同じ', () => {
+      const ref = createGame(SEED);
+      setupFloor(ref, 3);
+      const sig = (s) => s.monsters.map((m) => `${m.kind}@${m.x},${m.y}`).join(' ');
+      assert.equal(sig(g()), sig(ref));
+      const count = (kind) => g().monsters.filter((m) => m.kind === kind).length;
+      note(`${label}：地下3階の敵 影ネズミ${count('shadowRat')} ひそみガニ${count('lurkerCrab')} 苔がめ${count('mossTurtle')}`);
+    });
+
+    /** メッセージ欄の最後の行が、欄の内側（枠の内側）に全部入っているか */
+    function latestFullyVisible() {
+      const ul = $('messages');
+      const cs = win.getComputedStyle(ul);
+      const box = ul.getBoundingClientRect();
+      const top = box.top + parseFloat(cs.borderTopWidth);
+      const bottom = box.bottom - parseFloat(cs.borderBottomWidth);
+      const li = ul.lastElementChild.getBoundingClientRect();
+      return { ok: li.top >= top - 0.5 && li.bottom <= bottom + 0.5, li, top, bottom, lineHeight: parseFloat(cs.lineHeight) };
+    }
+
+    test('ST-23 F-15 F-16 F-17 敵を倒すと経験値が増え、レベルが上がると情報欄とメッセージに出る', () => {
+      placeInRoom(0);
+      const p = pos();
+      const m = createMonster(90, p.x + 1, p.y, g().floor, 'shadowRat');
+      m.hp = 1;
+      g().monsters = [m];
+      g().player.exp = 9;
+      key('ArrowRight');
+      assert.equal(g().player.level, 2);
+      assert.equal(g().player.exp, 14, '地下3階の影ネズミは経験値5');
+      assert.equal($('hud-level').textContent, 'Lv 2');
+      assert.equal($('hud-exp').textContent, 'EXP 14（あと 11）');
+      assert.equal($('hud-hp').textContent, `HP ${g().player.hp}/35`);
+      assert.includes($('messages').textContent, '影ネズミを倒した。経験値を 5 得た。');
+      const last = $('messages').lastElementChild;
+      assert.equal(last.textContent, 'レベル2に上がった！ 最大HP+5 攻撃力+1');
+      assert.equal(last.className, 'latest');
+      const v = latestFullyVisible();
+      assert.ok(v.ok, `レベルアップの文が欄の中に見える ${JSON.stringify(v)}`);
+      const bar = $('hud-expbar').getBoundingClientRect().width / $('hud-expbar').parentElement.getBoundingClientRect().width;
+      assert.between(bar, 0.25, 0.35, '経験値バー（15 のうち 4）');
+    });
+
+    test('ST-24 F-18 F-05 ひそみガニと苔がめが自分の絵で描かれ、ひそみガニは見つけると飛び出して2歩ずつ、苔がめは2ターンに1歩だけ近づく', () => {
+      const rooms = g().map.rooms;
+      let idx = rooms.findIndex((r) => r.w >= 7);
+      assert.ok(idx >= 0, 'テストの前提：幅7以上の部屋がある');
+      placeInRoom(idx);
+      const p = pos();
+      const crab = createMonster(91, p.x - 3, p.y, 3, 'lurkerCrab');
+      const turtle = createMonster(92, p.x + 3, p.y, 3, 'mossTurtle');
+      g().monsters = [crab, turtle];
+      app.render();
+      assert.deepEqual(mapPixel(crab.x, crab.y, 4, 4), [0x8f, 0x8a, 0x80, 255], 'ひそみガニの甲羅');
+      assert.deepEqual(mapPixel(turtle.x, turtle.y, 2, 6), [0x7a, 0x55, 0x30, 255], '苔がめの甲羅');
+      const d = (m) => Math.abs(m.x - g().player.x) + Math.abs(m.y - g().player.y);
+      key(' ');
+      assert.includes($('messages').textContent, 'ひそみガニが飛び出してきた！');
+      assert.equal(d(crab), 3, '飛び出したターンは動かない');
+      assert.equal(d(turtle), 2, '苔がめは1歩');
+      key(' ');
+      assert.equal(d(crab), 1, 'ひそみガニは2歩で隣へ');
+      assert.equal(d(turtle), 2, '苔がめは休む');
+      key(' ');
+      assert.equal(d(turtle), 1, '苔がめはまた1歩');
+      assert.includes($('messages').textContent, 'ひそみガニの攻撃！');
+    });
+
+    test('ST-25 指摘No.1 長いメッセージが続いても、最新のメッセージは欄の中に全部見える', () => {
+      const longs = [
+        'レベル3に上がった！ 最大HP+5 攻撃力+1 防御力+1',
+        'ひそみガニの攻撃！あなたは 4 のダメージを受けた。',
+        '苔がめの攻撃！あなたは 5 のダメージを受けた。',
+        'レベル4に上がった！ 最大HP+5 攻撃力+1',
+      ];
+      for (const t of longs) addMessage(g(), t);
+      app.render();
+      const v = latestFullyVisible();
+      assert.equal($('messages').lastElementChild.textContent, longs[3]);
+      assert.ok(v.ok, `最新のメッセージが欄の外 ${JSON.stringify(v)}`);
+      const lines = [...$('messages').children].map((li) => Math.round(li.getBoundingClientRect().height / v.lineHeight));
+      // 仮名の幅（全角幅のフォントなら 14px の「あいうえお」は約70px）
+      const span = doc.createElement('span');
+      span.style.cssText = 'font-size:14px;position:absolute;visibility:hidden;white-space:nowrap';
+      span.textContent = 'あいうえお';
+      doc.body.appendChild(span);
+      const kana = span.getBoundingClientRect().width;
+      span.remove();
+      if (WIDE) assert.ok(kana >= 69, `全角幅のフォントになっていない（あいうえお ${kana}px）`);
+      note(`${label}：メッセージ欄の幅 ${Math.round($('messages').getBoundingClientRect().width)}px、4件の行数 ${lines.join('・')}、「あいうえお」の幅 ${kana.toFixed(1)}px、フォント ${win.getComputedStyle($('messages')).fontFamily}`);
+    });
+
+    test('ST-17 F-11 F-17 HP が0になるとゲームオーバー画面が出て、到達階・到達レベルなどが表示される', () => {
       placeInRoom(0);
       const p = pos();
       g().monsters = [{ id: 97, kind: 'shadowRat', name: '影ネズミ', x: p.x + 1, y: p.y, hp: 6, maxHp: 6, atk: 2, def: 0 }];
@@ -289,9 +402,11 @@
       assert.equal(app.screen, 'gameover');
       assert.ok(shown($('screen-gameover')));
       assert.equal($('go-floor').textContent, '地下3階');
-      assert.equal($('go-kills').textContent, '1');
+      assert.equal($('go-level').textContent, `レベル ${g().player.level}`);
+      assert.equal($('go-level').textContent, 'レベル 2', 'ST-23 でレベル2になっている');
+      assert.equal($('go-kills').textContent, String(g().kills));
       assert.equal($('go-seed').textContent, String(SEED));
-      assert.equal($('hud-hp').textContent, 'HP 0/30');
+      assert.equal($('hud-hp').textContent, 'HP 0/35');
       assert.ok(inViewport($('btn-retry')), 'もう一度ボタンが画面内');
     });
 
@@ -309,6 +424,9 @@
       assert.equal(g().turn, 0);
       assert.equal($('hud-floor').textContent, '地下1階');
       assert.equal($('hud-hp').textContent, 'HP 30/30');
+      assert.equal(g().player.level, 1, 'F-20 レベルは1に戻る');
+      assert.equal($('hud-level').textContent, 'Lv 1');
+      assert.equal($('hud-exp').textContent, 'EXP 0（あと 10）');
     });
 
     test('ST-19 F-11 F-13 ［もう一度］ボタンでもやり直せる', () => {
@@ -349,7 +467,7 @@
       }
       assert.ok(rules > 10, 'CSS を読めていない');
       const canvases = doc.querySelectorAll('canvas').length;
-      note(`${label}：CSS ルール ${rules} 個に url() なし、canvas ${canvases} 枚（マップ1、タイトルの絵2）`);
+      note(`${label}：CSS ルール ${rules} 個に url() なし、canvas ${canvases} 枚（マップ1、タイトルの絵4）`);
     });
   });
 

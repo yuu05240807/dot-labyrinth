@@ -6,7 +6,8 @@
 <title>スクリーンショット用</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
-  iframe { border: 0; width: 100vw; height: 100vh; display: block; }
+  iframe { border: 0; width: 100vw; height: 100vh; dis  使い方：shot.html?scenario=title|play|stairs|gameover|levelup|enemies|messages&seed=数値&w=390&h=844（&font=wide で全角幅の和文フォント）
+: block; }
 </style>
 </head>
 <body>
@@ -17,6 +18,8 @@
 -->
 <iframe id="game"></iframe>
 <script type="module">
+  import { setupFloor, updateVisibility, addMessage } from '../../src/js/core/game.js';
+  import { createMonster } from '../../src/js/core/monster.js';
   const params = new URLSearchParams(location.search);
   const scenario = params.get('scenario') || 'title';
   const seed = params.get('seed') || '20261211';
@@ -33,6 +36,11 @@
 
   frame.addEventListener('load', () => {
     const win = frame.contentWindow;
+    if (params.get('font') === 'wide') {
+      const st = frame.contentDocument.createElement('style');
+      st.textContent = '* { font-family: "Noto Sans JP", sans-serif !important; }';
+      frame.contentDocument.head.appendChild(st);
+    }
     const app = win.__dotLabyrinth;
     if (scenario === 'title') return;
     key(win, 'Enter');
@@ -60,6 +68,41 @@
           break;
         }
       }
+    }
+    /** 主人公を部屋の中心に置き、敵を消す */
+    function center(room) {
+      g.player.x = room.x + Math.floor(room.w / 2);
+      g.player.y = room.y + Math.floor(room.h / 2);
+      g.monsters = [];
+    }
+    if (scenario === 'levelup') {
+      // 経験値9で、隣の影ネズミ（HP1）を倒してレベル2に上がる場面
+      center(g.map.rooms[0]);
+      const m = createMonster(90, g.player.x + 1, g.player.y, g.floor, 'shadowRat');
+      m.hp = 1;
+      g.monsters = [m];
+      g.player.exp = 9;
+      updateVisibility(g);
+      key(win, 'ArrowRight');
+    }
+    if (scenario === 'enemies') {
+      // 地下3階：左にひそみガニ、右に苔がめを置いて1ターン待つ（ひそみガニが飛び出す）
+      setupFloor(g, 3);
+      addMessage(g, '地下3階に降りた。');
+      const room = g.map.rooms.find((r) => r.w >= 7) || g.map.rooms[0];
+      center(room);
+      g.monsters = [
+        createMonster(91, g.player.x - 3, g.player.y, 3, 'lurkerCrab'),
+        createMonster(92, g.player.x + 3, g.player.y, 3, 'mossTurtle'),
+      ];
+      updateVisibility(g);
+      key(win, ' ');
+    }
+    if (scenario === 'messages') {
+      // 長いメッセージが続いた場面（指摘 No.1）
+      for (const t of ['レベル3に上がった！ 最大HP+5 攻撃力+1 防御力+1', 'ひそみガニの攻撃！あなたは 4 のダメージを受けた。',
+        '苔がめの攻撃！あなたは 5 のダメージを受けた。', 'レベル4に上がった！ 最大HP+5 攻撃力+1']) addMessage(g, t);
+      app.render();
     }
     if (scenario === 'gameover') {
       // HP を1にし、敵を隣に置いて待つ（敵の攻撃で倒れる）
