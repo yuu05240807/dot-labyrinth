@@ -6,6 +6,8 @@ import { generateDungeon, getTile, isWalkableTile } from '../../src/js/core/dung
 import { createRng } from '../../src/js/core/rng.js';
 import { CHASE_DISTANCE, TILE_STAIRS } from '../../src/js/core/constants.js';
 import { makeState, parseMap } from '../lib/helpers.js';
+import { note } from '../lib/runner.js';
+import { monsterStats } from '../../src/js/core/bestiary.js';
 
 function distTo(state, m) {
   return Math.abs(m.x - state.player.x) + Math.abs(m.y - state.player.y);
@@ -21,7 +23,7 @@ describe('monster', () => {
 
   test('UT-MON-02 createMonster は種類・名前・位置・HP を設定する', () => {
     const m = createMonster(5, 3, 4, 1);
-    assert.deepEqual(m, { id: 5, kind: 'shadowRat', name: '影ネズミ', x: 3, y: 4, hp: 6, maxHp: 6, atk: 2, def: 0 });
+    assert.deepEqual(m, { id: 5, kind: 'shadowRat', name: '影ネズミ', x: 3, y: 4, hp: 6, maxHp: 6, atk: 2, def: 0, floor: 1 });
   });
 
   test('UT-MON-03 敵の数は min(3＋階数, 10)', () => {
@@ -162,5 +164,130 @@ describe('monster', () => {
       }
       assert.equal(keys.size, s.monsters.length);
     }
+  });
+
+  // ---- ポイント2：新しい敵（詳細設計 4章） ----
+  const act = (s, m) => monsterAct(s, m, distanceMap(s.map, s.player.x, s.player.y, CHASE_DISTANCE));
+
+  test('UT-MON-12 createMonster：ひそみガニは眠った状態、苔がめは休みなしで作られる', () => {
+    const c = createMonster(7, 2, 3, 2, 'lurkerCrab');
+    assert.deepEqual(c, { id: 7, kind: 'lurkerCrab', name: 'ひそみガニ', x: 2, y: 3, hp: 10, maxHp: 10, atk: 3, def: 1, floor: 2, awake: false });
+    const t = createMonster(8, 4, 5, 3, 'mossTurtle');
+    assert.deepEqual(t, { id: 8, kind: 'mossTurtle', name: '苔がめ', x: 4, y: 5, hp: 20, maxHp: 20, atk: 5, def: 2, floor: 3, rest: false });
+  });
+
+  test('UT-MON-13 ひそみガニ：5歩以内でも主人公から見えなければ眠ったまま', () => {
+    const s = makeState([
+      '####',
+      '#@.#',
+      '##.#',
+      '#c.#',
+      '####',
+    ], { floor: 2 });
+    const c = s.monsters[0];
+    const dist = distanceMap(s.map, s.player.x, s.player.y, CHASE_DISTANCE);
+    assert.equal(dist[c.y * s.map.width + c.x], 4, 'テストの前提：4歩');
+    assert.equal(s.visible[c.y * s.map.width + c.x], 0, 'テストの前提：見えない');
+    for (let i = 0; i < 5; i++) assert.deepEqual(act(s, c), ['sleep']);
+    assert.equal(c.awake, false);
+    assert.deepEqual({ x: c.x, y: c.y }, { x: 1, y: 3 });
+  });
+
+  test('UT-MON-14 ひそみガニ：見えていて5歩以内なら目を覚ます（そのターンは動かない）。6歩なら起きない', () => {
+    const far = makeState(['#########', '#@.....c#', '#########'], { floor: 2 });
+    assert.deepEqual(act(far, far.monsters[0]), ['sleep'], '6歩');
+    const s = makeState(['########', '#@....c#', '########'], { floor: 2 });
+    const c = s.monsters[0];
+    assert.deepEqual(act(s, c), ['wake']);
+    assert.equal(c.awake, true);
+    assert.equal(c.x, 6, '起きたターンは動かない');
+    assert.includes(s.messages.join('\n'), 'ひそみガニが飛び出してきた！');
+  });
+
+  test('UT-MON-15 ひそみガニ：目を覚ますと1ターンに2歩進み、隣に着いたら止まり、次のターンに攻撃する', () => {
+    const s = makeState(['########', '#@....c#', '########'], { floor: 2 });
+    const c = s.monsters[0];
+    c.awake = true;
+    assert.deepEqual(act(s, c), ['chase']);
+    assert.equal(c.x, 4, '2歩進む（6→4）');
+    assert.deepEqual(act(s, c), ['chase']);
+    assert.equal(c.x, 2, '2歩進んで隣に着く（4→2）');
+    assert.equal(s.player.hp, 30, '着いたターンは攻撃しない');
+    const s2 = makeState(['#######', '#@.c..#', '#######'], { floor: 2 });
+    s2.monsters[0].awake = true;
+    act(s2, s2.monsters[0]);
+    assert.equal(s2.monsters[0].x, 2, '1歩で隣に着いたらそこで止まる');
+    assert.equal(s2.player.hp, 30);
+    assert.ok(act(s, c).includes('hurt'), '隣なら攻撃');
+    assert.ok(s.player.hp < 30);
+  });
+
+  test('UT-MON-16 ひそみガニ：眠っていても隣なら目を覚ますだけ（攻撃はしない）', () => {
+    const s = makeState(['#####', '#@c.#', '#####'], { floor: 2 });
+    assert.deepEqual(act(s, s.monsters[0]), ['wake']);
+    assert.equal(s.player.hp, 30);
+    assert.ok(act(s, s.monsters[0]).includes('hurt'));
+  });
+
+  test('UT-MON-17 ひそみガニ：主人公が遠く（8歩より先）なら、その場で再び身をひそめる', () => {
+    const s = makeState(['#############', '#@.........c#', '#############'], { floor: 2 });
+    const c = s.monsters[0];
+    c.awake = true;
+    assert.deepEqual(act(s, c), ['hide']);
+    assert.equal(c.awake, false);
+    assert.equal(c.x, 11);
+  });
+
+  test('UT-MON-18 苔がめ：2ターンに1回だけ歩き、隣に着いたら毎ターン噛みつく', () => {
+    const s = makeState(['########', '#@....k#', '########'], { floor: 3 });
+    const t = s.monsters[0];
+    const log = [];
+    for (let i = 0; i < 7; i++) { log.push(act(s, t)[0]); }
+    assert.deepEqual(log, ['chase', 'rest', 'chase', 'rest', 'chase', 'rest', 'chase']);
+    assert.equal(t.x, 2, '7ターンで4歩（6→2）');
+    for (let i = 0; i < 3; i++) assert.ok(act(s, t).includes('hurt'), `${i + 1}回目の噛みつき`);
+    assert.ok(s.player.hp <= 30 - 3 * 3, `3回噛まれている HP${s.player.hp}`);
+  });
+
+  test('UT-MON-19 苔がめ：遠ければうろつかずに止まっている', () => {
+    const s = makeState(['##############', '#@..........k#', '##############'], { floor: 3 });
+    const t = s.monsters[0];
+    for (let i = 0; i < 30; i++) assert.deepEqual(act(s, t), ['stay']);
+    assert.equal(t.x, 12);
+  });
+
+  test('UT-MON-20 ひそみガニと苔がめの行動（攻撃以外）は乱数を使わない', () => {
+    const s = makeState(['############', '#@...c....k#', '############'], { floor: 3 });
+    const ref = createRng(s.seed);
+    for (let i = 0; i < 6; i++) {
+      for (const m of s.monsters) {
+        if (Math.abs(m.x - s.player.x) + Math.abs(m.y - s.player.y) === 1) break;
+        act(s, m);
+      }
+    }
+    assert.equal(s.rng.next(), ref.next(), 'ゲームの乱数が進んでいない');
+  });
+
+  test('UT-MON-21 配置の種類：1階は影ネズミだけ、2階に苔がめは出ず、5階には3種類とも出る（各100シード）', () => {
+    const counts = {};
+    for (const f of [1, 2, 5]) {
+      const c = { shadowRat: 0, lurkerCrab: 0, mossTurtle: 0 };
+      for (let s = 1; s <= 100; s++) {
+        const rng = createRng(s);
+        const map = generateDungeon(rng);
+        for (const m of spawnMonsters(map, rng, f, 1)) {
+          c[m.kind]++;
+          assert.equal(m.floor, f);
+          assert.equal(m.maxHp, monsterStats(m.kind, f).hp);
+        }
+      }
+      counts[f] = c;
+    }
+    assert.equal(counts[1].lurkerCrab + counts[1].mossTurtle, 0, '1階に新しい敵');
+    assert.ok(counts[2].lurkerCrab > 0, '2階にひそみガニがいない');
+    assert.equal(counts[2].mossTurtle, 0, '2階に苔がめ');
+    assert.ok(counts[5].shadowRat > 0 && counts[5].lurkerCrab > 0 && counts[5].mossTurtle > 0, '5階に3種類そろわない');
+    assert.ok(counts[5].shadowRat < counts[5].lurkerCrab, '5階はひそみガニのほうが多い');
+    note(`UT-MON-21：${[1, 2, 5].map((f) => `${f}階 影ネズミ${counts[f].shadowRat} ひそみガニ${counts[f].lurkerCrab} 苔がめ${counts[f].mossTurtle}`).join('／')}`);
   });
 });

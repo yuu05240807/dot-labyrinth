@@ -6,7 +6,8 @@ import { updateVisibility } from '../../src/js/core/game.js';
 import { isWalkableTile } from '../../src/js/core/dungeon.js';
 
 /**
- * 文字列の配列からマップを作る。'#'＝壁、'.'＝床、'>'＝階段、'@'＝主人公（床）、'r'＝影ネズミ（床）
+ * 文字列の配列からマップを作る。'#'＝壁、'.'＝床、'>'＝階段、'@'＝主人公（床）、
+ * 'r'＝影ネズミ、'c'＝ひそみガニ、'k'＝苔がめ（いずれも床）
  */
 export function parseMap(rows) {
   const height = rows.length;
@@ -15,6 +16,7 @@ export function parseMap(rows) {
   let player = null;
   let stairs = null;
   const rats = [];
+  const KINDS = { r: 'shadowRat', c: 'lurkerCrab', k: 'mossTurtle' };
   rows.forEach((row, y) => {
     for (let x = 0; x < width; x++) {
       const ch = row[x];
@@ -22,7 +24,7 @@ export function parseMap(rows) {
       if (ch === '#') t = TILE_WALL;
       if (ch === '>') { t = TILE_STAIRS; stairs = { x, y }; }
       if (ch === '@') player = { x, y };
-      if (ch === 'r') rats.push({ x, y });
+      if (KINDS[ch]) rats.push({ x, y, kind: KINDS[ch] });
       tiles[y * width + x] = t;
     }
   });
@@ -41,8 +43,8 @@ export function makeState(rows, { seed = 1, floor = 1 } = {}) {
     floor,
     turn: 0,
     map,
-    player: { id: 0, kind: 'player', name: 'あなた', x: player.x, y: player.y, hp: 30, maxHp: 30, atk: 3, def: 1 },
-    monsters: rats.map((r, i) => createMonster(i + 1, r.x, r.y, floor)),
+    player: { id: 0, kind: 'player', name: 'あなた', x: player.x, y: player.y, hp: 30, maxHp: 30, atk: 3, def: 1, level: 1, exp: 0 },
+    monsters: rats.map((r, i) => createMonster(i + 1, r.x, r.y, floor, r.kind)),
     explored: new Uint8Array(map.width * map.height),
     visible: null,
     messages: [],

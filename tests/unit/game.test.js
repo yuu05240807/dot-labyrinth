@@ -1,8 +1,9 @@
 import { describe, test, assert } from '../lib/runner.js';
 import {
-  createGame, performAction, isOnStairs, monsterAt, isWalkable, addMessage, updateVisibility,
+  createGame, performAction, isOnStairs, monsterAt, isWalkable, addMessage, updateVisibility, levelUpMessage,
 } from '../../src/js/core/game.js';
 import { TILE_WALL, MAX_MESSAGES } from '../../src/js/core/constants.js';
+import { monsterStats } from '../../src/js/core/bestiary.js';
 import { makeState } from '../lib/helpers.js';
 
 const UP = { type: 'move', dx: 0, dy: -1 };
@@ -94,7 +95,8 @@ describe('game', () => {
     assert.equal(s.map.width, 40);
     assert.deepEqual({ x: s.player.x, y: s.player.y }, s.map.start);
     assert.equal(s.monsters.length, 5);
-    assert.equal(s.monsters[0].maxHp, 8, '2階の影ネズミの HP');
+    // ポイント2：2階はひそみガニも出るため、種類ごとの2階の HP と比べる
+    for (const m of s.monsters) assert.equal(m.maxHp, monsterStats(m.kind, 2).hp, `2階の${m.name}の HP`);
     assert.includes(s.messages[s.messages.length - 1], '地下2階に降りた');
   });
 
@@ -183,5 +185,84 @@ describe('game', () => {
     assert.equal(s.visible[1 * w + 3], 1);
     assert.equal(s.visible[1 * w + 4], 0);
     assert.equal(s.map.tiles[1 * w + 3], TILE_WALL);
+  });
+
+  // ---- ポイント2：成長と新しい敵（詳細設計 5章） ----
+  test('UT-GAM-17 F-15 敵を倒すと経験値を得て、メッセージで知らせる', () => {
+    const s = makeState(['######', '#@r..#', '######']);
+    s.monsters[0].hp = 1;
+    const r = performAction(s, RIGHT);
+    assert.ok(r.events.includes('kill') && r.events.includes('exp'));
+    assert.ok(!r.events.includes('levelup'));
+    assert.equal(s.player.exp, 3);
+    assert.equal(s.player.level, 1);
+    assert.includes(s.messages.join('\n'), '影ネズミを倒した。経験値を 3 得た。');
+  });
+
+  test('UT-GAM-18 F-16 経験値がたまるとレベルが上がり、能力が上がり、メッセージが出る', () => {
+    const s = makeState(['######', '#@r..#', '######']);
+    s.player.exp = 9;
+    s.player.hp = 20;
+    s.monsters[0].hp = 1;
+    const r = performAction(s, RIGHT);
+    assert.ok(r.events.includes('levelup'));
+    assert.equal(s.player.level, 2);
+    assert.equal(s.player.exp, 12);
+    assert.equal(s.player.maxHp, 35);
+    assert.equal(s.player.hp, 25);
+    assert.equal(s.player.atk, 4);
+    assert.equal(s.messages[s.messages.length - 1], 'レベル2に上がった！ 最大HP+5 攻撃力+1');
+    assert.equal(levelUpMessage({ level: 3, maxHp: 5, atk: 1, def: 1 }), 'レベル3に上がった！ 最大HP+5 攻撃力+1 防御力+1');
+  });
+
+  test('UT-GAM-19 F-15 経験値は敵の種類と、その敵が出た階で決まる', () => {
+    const s = makeState(['######', '#@c..#', '######'], { floor: 4 });
+    s.monsters[0].hp = 1;
+    performAction(s, RIGHT);
+    assert.equal(s.player.exp, 12, '4階のひそみガニは 6＋2×3');
+    const t = makeState(['######', '#@k..#', '######'], { floor: 3 });
+    t.monsters[0].hp = 1;
+    performAction(t, RIGHT);
+    assert.equal(t.player.exp, 14, '3階の苔がめは 10＋2×2');
+  });
+
+  test('UT-GAM-20 眠っているひそみガニは、殴られて生き残ると目を覚まし、同じターンに反撃する', () => {
+    const s = makeState(['######', '#@c..#', '######'], { floor: 2 });
+    const c = s.monsters[0];
+    c.hp = 99;
+    c.maxHp = 99;
+    const r = performAction(s, RIGHT);
+    assert.equal(c.awake, true);
+    assert.ok(r.events.includes('hurt'));
+  });
+
+  test('UT-GAM-21 ひそみガニは、主人公が動いた後の位置から見えるかで目を覚ます', () => {
+    const s = makeState([
+      '#######',
+      '#@#...#',
+      '#.#.c.#',
+      '#.....#',
+      '#######',
+    ], { floor: 2 });
+    const c = s.monsters[0];
+    const r1 = performAction(s, DOWN);
+    assert.ok(r1.events.includes('sleep'), `1歩目は見えない ${r1.events}`);
+    const r2 = performAction(s, DOWN);
+    assert.ok(r2.events.includes('wake'), `2歩目で見えて起きる ${r2.events}`);
+    assert.equal(c.awake, true);
+    assert.equal(s.visible[c.y * s.map.width + c.x], 1);
+  });
+
+  test('UT-GAM-22 F-20 やり直し（createGame）でレベルと経験値は初期の値に戻る', () => {
+    const g = createGame(5);
+    g.player.exp = 500;
+    g.player.level = 9;
+    g.player.maxHp = 70;
+    g.status = 'dead';
+    const g2 = createGame(5);
+    assert.deepEqual(
+      { level: g2.player.level, exp: g2.player.exp, hp: g2.player.hp, maxHp: g2.player.maxHp, atk: g2.player.atk, def: g2.player.def },
+      { level: 1, exp: 0, hp: 30, maxHp: 30, atk: 3, def: 1 },
+    );
   });
 });

@@ -2,7 +2,9 @@ import { describe, test, assert } from '../lib/runner.js';
 import { keyToCommand, commandToAction } from '../../src/js/ui/input.js';
 import { SPRITES, validateSprite, createSpriteCanvas, SPRITE_SIZE } from '../../src/js/ui/sprites.js';
 import { computeCamera, createRenderer, VIEW_COLS, VIEW_ROWS, TILE_PX } from '../../src/js/ui/render.js';
-import { formatFloor, hpColor, createHud } from '../../src/js/ui/hud.js';
+import { formatFloor, hpColor, createHud, formatLevel, formatExp } from '../../src/js/ui/hud.js';
+import { createApp, TITLE_ART } from '../../src/js/ui/app.js';
+import { MAX_LEVEL } from '../../src/js/core/constants.js';
 import { createGame } from '../../src/js/core/game.js';
 import { makeState } from '../lib/helpers.js';
 
@@ -33,8 +35,8 @@ describe('ui', () => {
     assert.equal(commandToAction('jump'), null);
   });
 
-  test('UT-UI-03 ドット絵データは5種類あり、すべて 8×8 で色がパレットにある', () => {
-    assert.deepEqual(Object.keys(SPRITES).sort(), ['floor', 'hero', 'shadowRat', 'stairs', 'wall']);
+  test('UT-UI-03 ドット絵データは7種類あり、すべて 8×8 で色がパレットにある', () => {
+    assert.deepEqual(Object.keys(SPRITES).sort(), ['floor', 'hero', 'lurkerCrab', 'mossTurtle', 'shadowRat', 'stairs', 'wall']);
     for (const [name, sp] of Object.entries(SPRITES)) {
       assert.deepEqual(validateSprite(sp), [], name);
       for (const c of Object.values(sp.palette)) assert.ok(/^#[0-9a-f]{6}$/i.test(c), `${name} ${c}`);
@@ -138,6 +140,101 @@ describe('ui', () => {
     const cam = computeCamera(g.player.x, g.player.y, g.map.width, g.map.height);
     const p = pixel(canvas, (g.player.x - cam.x0) * TILE_PX + 4, (g.player.y - cam.y0) * TILE_PX);
     assert.deepEqual(p, [0x3f, 0xa3, 0x4d, 255]);
+  });
+
+  // ---- ポイント2（詳細設計 7章） ----
+  test('UT-UI-11 新しい敵のドット絵：ひそみガニ（灰の甲羅・橙のハサミ）と苔がめ（茶の甲羅・黄緑の苔）が描ける', () => {
+    const crab = createSpriteCanvas(document, SPRITES.lurkerCrab, 1);
+    assert.deepEqual(pixel(crab, 2, 2), [0x8f, 0x8a, 0x80, 255], '甲羅');
+    assert.deepEqual(pixel(crab, 7, 2), [0xe0, 0x78, 0x2a, 255], 'ハサミ');
+    assert.deepEqual(pixel(crab, 1, 0), [0xff, 0xd8, 0x4a, 255], '目');
+    const turtle = createSpriteCanvas(document, SPRITES.mossTurtle, 1);
+    assert.deepEqual(pixel(turtle, 1, 3), [0x7a, 0x55, 0x30, 255], '甲羅');
+    assert.deepEqual(pixel(turtle, 2, 1), [0xa3, 0xc8, 0x3c, 255], '苔');
+    assert.equal(pixel(turtle, 0, 0)[3], 0, '透明');
+  });
+
+  test('UT-UI-12 主人公と3種類の敵は、互いに同じ色を使っていない（見分けがつく）', () => {
+    const names = ['hero', 'shadowRat', 'lurkerCrab', 'mossTurtle'];
+    const colors = names.map((n) => new Set(Object.values(SPRITES[n].palette).map((c) => c.toLowerCase())));
+    for (let i = 0; i < names.length; i++) {
+      for (let j = i + 1; j < names.length; j++) {
+        const shared = [...colors[i]].filter((c) => colors[j].has(c));
+        assert.deepEqual(shared, [], `${names[i]} と ${names[j]}`);
+      }
+    }
+  });
+
+  test('UT-UI-13 レベルと経験値の表記', () => {
+    assert.equal(formatLevel(3), 'Lv 3');
+    assert.equal(formatExp({ level: 1, exp: 0 }), 'EXP 0（あと 10）');
+    assert.equal(formatExp({ level: 3, exp: 37 }), 'EXP 37（あと 8）');
+    assert.equal(formatExp({ level: MAX_LEVEL, exp: 9999 }), 'EXP 9999（最大）');
+  });
+
+  test('UT-UI-14 HUD：レベル、経験値、経験値バー、最新のメッセージに latest', () => {
+    const box = document.createElement('div');
+    box.innerHTML = '<span id="f"></span><span id="h"></span><div id="b"></div><ul id="m"></ul><button id="d"></button><span id="lv"></span><span id="ex"></span><div id="eb"></div>';
+    document.body.appendChild(box);
+    const q = (id) => box.querySelector(`#${id}`);
+    const hud = createHud({ floor: q('f'), hp: q('h'), hpBar: q('b'), messages: q('m'), descend: q('d'), level: q('lv'), exp: q('ex'), expBar: q('eb') });
+    const s = makeState(['#####', '#@>.#', '#####']);
+    s.player.level = 2;
+    s.player.exp = 15;
+    s.messages = ['a', 'b', 'c'];
+    hud.update(s);
+    assert.equal(q('lv').textContent, 'Lv 2');
+    assert.equal(q('ex').textContent, 'EXP 15（あと 10）');
+    assert.equal(q('eb').style.width, '33%');
+    const lis = [...q('m').children];
+    assert.deepEqual(lis.map((li) => li.className), ['', '', 'latest']);
+    box.remove();
+  });
+
+  test('UT-UI-15 描画：ひそみガニと苔がめは、それぞれの絵で描かれる', () => {
+    const s = makeState(['#########', '#@.c.k..#', '#########'], { floor: 3 });
+    const canvas = document.createElement('canvas');
+    createRenderer(canvas).draw(s);
+    // 1ドット＝2px。ひそみガニ (2,2)＝甲羅、苔がめ (1,3)＝甲羅
+    assert.deepEqual(pixel(canvas, 3 * TILE_PX + 2 * 2, 1 * TILE_PX + 2 * 2), [0x8f, 0x8a, 0x80, 255]);
+    assert.deepEqual(pixel(canvas, 5 * TILE_PX + 1 * 2, 1 * TILE_PX + 3 * 2), [0x7a, 0x55, 0x30, 255]);
+  });
+
+  test('UT-UI-16 App：タイトルにシードを出し、そのシードで始まる。ゲームオーバーに到達レベルを出す（No.2、F-17）', () => {
+    const box = document.createElement('div');
+    box.innerHTML = `
+      <section id="screen-title"><div id="title-art"></div><p id="title-seed"></p></section>
+      <section id="screen-game" hidden>
+        <span id="hud-floor"></span><span id="hud-hp"></span><div id="hud-hpbar"></div>
+        <span id="hud-level"></span><span id="hud-exp"></span><div id="hud-expbar"></div>
+        <canvas id="map"></canvas><ul id="messages"></ul><button id="btn-descend" data-cmd="descend"></button>
+        <div id="screen-gameover" hidden><dd id="go-floor"></dd><dd id="go-level"></dd><dd id="go-kills"></dd><dd id="go-turns"></dd><dd id="go-seed"></dd></div>
+      </section>`;
+    document.body.appendChild(box);
+    let n = 776;
+    const fakeWin = { addEventListener() {} };
+    const app = createApp({ doc: document, win: fakeWin, fixedSeed: null, newSeed: () => ++n });
+    try {
+      assert.equal(app.screen, 'title');
+      assert.equal(app.nextSeed, 777);
+      assert.equal(document.getElementById('title-seed').textContent, 'シード 777');
+      assert.equal(document.getElementById('title-art').children.length, TITLE_ART.length);
+      app.handleCommand('confirm');
+      assert.equal(app.game.seed, 777, '表示したシードで始まる');
+      assert.equal(app.nextSeed, null);
+      assert.equal(document.getElementById('hud-level').textContent, 'Lv 1');
+      assert.equal(document.getElementById('hud-exp').textContent, 'EXP 0（あと 10）');
+      app.game.player.level = 3;
+      app.game.player.hp = 0;
+      app.handleCommand('wait');
+      assert.equal(app.screen, 'gameover');
+      assert.equal(document.getElementById('go-level').textContent, 'レベル 3');
+      app.handleCommand('confirm');
+      assert.equal(app.game.seed, 778, 'やり直しは新しいシード（?seed= がないとき）');
+      assert.equal(app.game.player.level, 1, 'やり直しでレベル1');
+    } finally {
+      box.remove();
+    }
   });
 });
 // 描画の速さは仮想時間の影響を受けないよう tests/perf.html で測る

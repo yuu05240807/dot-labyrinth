@@ -3,6 +3,8 @@ import './rng.test.js';
 import './dungeon.test.js';
 import './fov.test.js';
 import './combat.test.js';
+import './progression.test.js';
+import './bestiary.test.js';
 import './monster.test.js';
 import './game.test.js';
 import './ui.test.js';
