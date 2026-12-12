@@ -109,7 +109,7 @@ describe('game', () => {
     assert.equal(s.monsters[0].x, before - 1);
   });
 
-  test('UT-GAM-09 10ターンごとに HP が1回復し、最大値は超えない', () => {
+  test('UT-GAM-09 10ターンごとに HP が1回復し、最大値は超えない（休める量の範囲で）', () => {
     const s = makeState(['#####', '#@..#', '#####']);
     s.player.hp = 20;
     for (let i = 0; i < 9; i++) performAction(s, WAIT);
@@ -152,14 +152,14 @@ describe('game', () => {
     assert.includes(s.messages.join('\n'), 'あなたは倒れた');
     const turn = s.turn;
     const r2 = performAction(s, RIGHT);
-    assert.deepEqual(r2, { acted: false, events: ['ignored'] });
+    assert.deepEqual(r2, { acted: false, events: ['ignored'], details: [] });
     assert.equal(s.turn, turn);
   });
 
   test('UT-GAM-13 不明な操作は無視される', () => {
     const s = makeState(['#####', '#@..#', '#####']);
-    assert.deepEqual(performAction(s, { type: 'fly' }), { acted: false, events: ['ignored'] });
-    assert.deepEqual(performAction(s, null), { acted: false, events: ['ignored'] });
+    assert.deepEqual(performAction(s, { type: 'fly' }), { acted: false, events: ['ignored'], details: [] });
+    assert.deepEqual(performAction(s, null), { acted: false, events: ['ignored'], details: [] });
   });
 
   test('UT-GAM-14 isWalkable と monsterAt', () => {
@@ -208,22 +208,22 @@ describe('game', () => {
     assert.ok(r.events.includes('levelup'));
     assert.equal(s.player.level, 2);
     assert.equal(s.player.exp, 12);
-    assert.equal(s.player.maxHp, 35);
-    assert.equal(s.player.hp, 25);
+    assert.equal(s.player.maxHp, 36);
+    assert.equal(s.player.hp, 26);
     assert.equal(s.player.atk, 4);
-    assert.equal(s.messages[s.messages.length - 1], 'レベル2に上がった！ 最大HP+5 攻撃力+1');
-    assert.equal(levelUpMessage({ level: 3, maxHp: 5, atk: 1, def: 1 }), 'レベル3に上がった！ 最大HP+5 攻撃力+1 防御力+1');
+    assert.equal(s.messages[s.messages.length - 1], 'レベル2に上がった！ 最大HP+6 攻撃力+1');
+    assert.equal(levelUpMessage({ level: 3, maxHp: 6, atk: 1, def: 1 }), 'レベル3に上がった！ 最大HP+6 攻撃力+1 防御力+1');
   });
 
   test('UT-GAM-19 F-15 経験値は敵の種類と、その敵が出た階で決まる', () => {
     const s = makeState(['######', '#@c..#', '######'], { floor: 4 });
     s.monsters[0].hp = 1;
     performAction(s, RIGHT);
-    assert.equal(s.player.exp, 12, '4階のひそみガニは 6＋2×3');
-    const t = makeState(['######', '#@k..#', '######'], { floor: 3 });
+    assert.equal(s.player.exp, 10, '4階のひそみガニは 6＋2×2');
+    const t = makeState(['######', '#@k..#', '######'], { floor: 5 });
     t.monsters[0].hp = 1;
     performAction(t, RIGHT);
-    assert.equal(t.player.exp, 14, '3階の苔がめは 10＋2×2');
+    assert.equal(t.player.exp, 12, '5階の苔がめは 10＋2×1');
   });
 
   test('UT-GAM-20 眠っているひそみガニは、殴られて生き残ると目を覚まし、同じターンに反撃する', () => {
@@ -264,5 +264,109 @@ describe('game', () => {
       { level: g2.player.level, exp: g2.player.exp, hp: g2.player.hp, maxHp: g2.player.maxHp, atk: g2.player.atk, def: g2.player.def },
       { level: 1, exp: 0, hp: 30, maxHp: 30, atk: 3, def: 1 },
     );
+  });
+
+  // ---- ポイント3：出来事の詳細（details）、その操作のメッセージ、降りるとひと息 ----
+
+  test('UT-GAM-23 details：攻撃は hit（from・at・damage・killed）。倒すと kill（exp）、レベルが上がると levelup', () => {
+    const s = makeState(['######', '#@rr.#', '######']);
+    s.monsters[0].hp = 99;
+    let r = performAction(s, RIGHT);
+    const hit = r.details[0];
+    assert.deepEqual([hit.type, hit.targetId, hit.kind, hit.killed], ['hit', s.monsters[0].id, 'shadowRat', false]);
+    assert.deepEqual([hit.from, hit.at], [{ x: 1, y: 1 }, { x: 2, y: 1 }]);
+    assert.equal(hit.damage, 99 - s.monsters[0].hp);
+    assert.ok(r.details.some((d) => d.type === 'hurt' && d.lunge === false), '隣の影ネズミの反撃は hurt');
+    s.monsters[0].hp = 1;
+    s.player.exp = 9;
+    s.player.hp = 30;
+    r = performAction(s, RIGHT);
+    const types = r.details.map((d) => d.type);
+    assert.deepEqual(types.slice(0, 3), ['hit', 'kill', 'levelup']);
+    assert.equal(r.details[0].killed, true);
+    assert.deepEqual([r.details[1].kind, r.details[1].at, r.details[1].exp], ['shadowRat', { x: 2, y: 1 }, 3]);
+    assert.equal(r.details[2].level, 2);
+  });
+
+  test('UT-GAM-24 details：移動は move（from・to）、階段に乗ると stairs、待つは wait、壁は blocked（ターンは進まない）', () => {
+    const s = makeState(['#####', '#.@>#', '#####']);
+    let r = performAction(s, RIGHT);
+    assert.deepEqual(r.details, [{ type: 'move', from: { x: 2, y: 1 }, to: { x: 3, y: 1 } }, { type: 'stairs', at: { x: 3, y: 1 } }]);
+    r = performAction(s, WAIT);
+    assert.deepEqual(r.details, [{ type: 'wait' }]);
+    const turn = s.turn;
+    r = performAction(s, UP);
+    assert.deepEqual(r, { acted: false, events: ['blocked'], details: [{ type: 'blocked', at: { x: 3, y: 0 } }] });
+    assert.equal(s.turn, turn);
+    const s2 = makeState(['#####', '#@..#', '#####']);
+    assert.deepEqual(performAction(s2, DESCEND), { acted: false, events: ['noStairs'], details: [] });
+  });
+
+  test('UT-GAM-25 details：倒れたターンは dead（at）。休める量を使い切ったターンは restLimit', () => {
+    const s = makeState(['#####', '#@r.#', '#####']);
+    s.player.hp = 1;
+    const r = performAction(s, WAIT);
+    assert.deepEqual(r.details[r.details.length - 1], { type: 'dead', at: { x: 1, y: 1 } });
+    const t = makeState(['#####', '#@..#', '#####']);
+    t.player.hp = 10;
+    let found = 0;
+    for (let i = 0; i < 70; i++) {
+      const rr = performAction(t, WAIT);
+      if (rr.details.some((d) => d.type === 'restLimit')) { found++; assert.ok(rr.events.includes('restLimit')); }
+    }
+    assert.equal(found, 1);
+    assert.equal(t.player.hp, 16);
+  });
+
+  test('UT-GAM-26 降りるとひと息：休める量が戻り、最大HPの1割戻ってメッセージで知らせる。満タンなら回復の文なし', () => {
+    const s = makeState(['#####', '#.@>#', '#####'], { seed: 55 });
+    performAction(s, RIGHT);
+    s.player.hp = 10;
+    s.restLeft = 0;
+    const r = performAction(s, DESCEND);
+    const d = r.details.find((x) => x.type === 'descend');
+    assert.deepEqual(d, { type: 'descend', floor: 2, healed: 3 });
+    assert.equal(s.player.hp, 13);
+    assert.equal(s.restLeft, 6, '新しい階で休める量が戻る');
+    assert.ok(s.messages.includes('地下2階に降りた。ひと息ついて HP が 3 戻った。'));
+    const t = makeState(['#####', '#.@>#', '#####'], { seed: 55 });
+    performAction(t, RIGHT);
+    t.player.hp = t.player.maxHp;
+    const r2 = performAction(t, DESCEND);
+    assert.equal(r2.details.find((x) => x.type === 'descend').healed, 0);
+    assert.ok(t.messages.includes('地下2階に降りた。'));
+  });
+
+  test('UT-GAM-27 batchMessages：その操作で出た文だけ（5件以上でも全部）。何も出ない操作は空', async () => {
+    const { batchMessages } = await import('../../src/js/core/game.js');
+    const s = makeState(['#######', '#.r.r.#', '#r@r..#', '#.r...#', '#######']);
+    s.monsters[0].hp = 99; s.monsters[1].hp = 99;
+    performAction(s, WAIT);
+    const before = s.messages.length;
+    s.monsters.find((m) => m.x === 3 && m.y === 2).hp = 1;
+    s.player.exp = 9;
+    s.player.hp = 30;
+    performAction(s, RIGHT);
+    const batch = batchMessages(s);
+    assert.ok(batch.length >= 5, `5件以上（実際 ${batch.length}）`);
+    assert.deepEqual(batch, s.messages.slice(s.messages.length - batch.length));
+    assert.includes(batch[0], 'のダメージを与えた');
+    assert.ok(s.messages.length - before === batch.length, 'その操作の文の数と同じ');
+    const t = makeState(['#####', '#@..#', '#####']);
+    addMessage(t, 'まえの文');
+    performAction(t, WAIT);
+    assert.deepEqual(batchMessages(t), [], '何も出ない操作は空');
+  });
+
+  test('UT-GAM-28 待ったターンに近づいてきた敵は踏み込む（performAction 経由）。動いたターンは踏み込まない', () => {
+    const s = makeState(['######', '#@.r.#', '######']);
+    const r = performAction(s, WAIT);
+    assert.ok(r.events.includes('lunge'));
+    assert.ok(r.details.some((d) => d.type === 'hurt' && d.lunge === true));
+    assert.includes(s.messages[s.messages.length - 1], '影ネズミの踏み込み！');
+    const t = makeState(['#######', '#.@.r.#', '#######']);
+    const r2 = performAction(t, LEFT);
+    assert.ok(!r2.events.includes('lunge'));
+    assert.equal(t.player.hp, 30);
   });
 });

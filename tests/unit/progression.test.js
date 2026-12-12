@@ -10,34 +10,35 @@ function player(level = 1, exp = 0) {
 }
 
 describe('progression', () => {
-  test('UT-PRG-01 経験値表：5×(L−1)×(L+2)÷2（L1〜L10 が設計の表どおり）', () => {
-    assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(expForLevel), [0, 10, 25, 45, 70, 100, 135, 175, 220, 270]);
+  test('UT-PRG-01 経験値表：floor(5×(L−1)×(L+2)×(L+14)÷32)（L1〜L13 が設計の表どおり）', () => {
+    assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(expForLevel), [0, 10, 26, 50, 83, 125, 177, 240, 316, 405, 507, 625, 759]);
     assert.equal(expForLevel(0), 0);
     for (let l = 1; l <= MAX_LEVEL; l++) assert.ok(Number.isInteger(expForLevel(l)), `L${l} が整数`);
   });
 
-  test('UT-PRG-02 レベルごとの能力：HP 30＋5(L−1)、攻撃 3＋(L−1)、防御 1＋floor((L−1)/2)', () => {
+  test('UT-PRG-02 レベルごとの能力：HP 30＋6(L−1)、攻撃 3＋(L−1)、防御 1＋floor((L−1)/2)', () => {
     assert.deepEqual(statsForLevel(1), { maxHp: 30, atk: 3, def: 1 });
-    assert.deepEqual(statsForLevel(2), { maxHp: 35, atk: 4, def: 1 });
-    assert.deepEqual(statsForLevel(3), { maxHp: 40, atk: 5, def: 2 });
-    assert.deepEqual(statsForLevel(6), { maxHp: 55, atk: 8, def: 3 });
+    assert.deepEqual(statsForLevel(2), { maxHp: 36, atk: 4, def: 1 });
+    assert.deepEqual(statsForLevel(3), { maxHp: 42, atk: 5, def: 2 });
+    assert.deepEqual(statsForLevel(6), { maxHp: 60, atk: 8, def: 3 });
   });
 
   test('UT-PRG-03 levelForExp：境目の値と上限', () => {
     assert.equal(levelForExp(0), 1);
     assert.equal(levelForExp(9), 1);
     assert.equal(levelForExp(10), 2);
-    assert.equal(levelForExp(24), 2);
-    assert.equal(levelForExp(25), 3);
-    assert.equal(levelForExp(270), 10);
+    assert.equal(levelForExp(25), 2);
+    assert.equal(levelForExp(26), 3);
+    assert.equal(levelForExp(405), 10);
+    assert.equal(levelForExp(404), 9);
     assert.equal(levelForExp(99999999), MAX_LEVEL);
   });
 
   test('UT-PRG-04 次のレベルまでの残りと進み具合', () => {
     assert.equal(expToNext(player(1, 0)), 10);
-    assert.equal(expToNext(player(3, 37)), 8);
+    assert.equal(expToNext(player(3, 37)), 13);
     assert.equal(levelProgress(player(1, 0)), 0);
-    assert.equal(levelProgress(player(2, 15)), 5 / 15);
+    assert.equal(levelProgress(player(2, 15)), 5 / 16);
     assert.equal(expToNext(player(MAX_LEVEL, expForLevel(MAX_LEVEL))), null);
     assert.equal(levelProgress(player(MAX_LEVEL, expForLevel(MAX_LEVEL))), 1);
   });
@@ -60,10 +61,10 @@ describe('progression', () => {
     const p = player();
     p.hp = 12;
     const ups = gainExp(p, 10);
-    assert.deepEqual(ups, [{ level: 2, maxHp: 5, atk: 1, def: 0 }]);
+    assert.deepEqual(ups, [{ level: 2, maxHp: 6, atk: 1, def: 0 }]);
     assert.equal(p.level, 2);
-    assert.equal(p.maxHp, 35);
-    assert.equal(p.hp, 17, '全回復ではなく +5');
+    assert.equal(p.maxHp, 36);
+    assert.equal(p.hp, 18, '全回復ではなく +6');
     assert.equal(p.atk, 4);
     assert.equal(p.def, 1);
   });
@@ -71,9 +72,9 @@ describe('progression', () => {
   test('UT-PRG-08 gainExp：一度に2つ上がると2件返り、防御力も上がる', () => {
     const p = player();
     const ups = gainExp(p, 30);
-    assert.deepEqual(ups, [{ level: 2, maxHp: 5, atk: 1, def: 0 }, { level: 3, maxHp: 5, atk: 1, def: 1 }]);
+    assert.deepEqual(ups, [{ level: 2, maxHp: 6, atk: 1, def: 0 }, { level: 3, maxHp: 6, atk: 1, def: 1 }]);
     assert.equal(p.level, 3);
-    assert.deepEqual({ maxHp: p.maxHp, hp: p.hp, atk: p.atk, def: p.def }, { maxHp: 40, hp: 40, atk: 5, def: 2 });
+    assert.deepEqual({ maxHp: p.maxHp, hp: p.hp, atk: p.atk, def: p.def }, { maxHp: 42, hp: 42, atk: 5, def: 2 });
   });
 
   test('UT-PRG-09 gainExp：能力は差を足す（テストで最大HPを変えていても増えた分だけ）', () => {
@@ -81,8 +82,8 @@ describe('progression', () => {
     p.maxHp = 999;
     p.hp = 999;
     gainExp(p, 10);
-    assert.equal(p.maxHp, 1004);
-    assert.equal(p.hp, 1004);
+    assert.equal(p.maxHp, 1005);
+    assert.equal(p.hp, 1005);
   });
 
   test('UT-PRG-10 gainExp：上限のレベルより上には上がらない', () => {

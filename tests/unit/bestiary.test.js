@@ -8,33 +8,36 @@ describe('bestiary', () => {
   test('UT-BST-01 3種類の定義（種類、名前、出始める階）', () => {
     assert.deepEqual(KIND_ORDER, ['shadowRat', 'lurkerCrab', 'mossTurtle']);
     assert.deepEqual(KIND_ORDER.map((k) => MONSTER_KINDS[k].name), ['影ネズミ', 'ひそみガニ', '苔がめ']);
-    assert.deepEqual(KIND_ORDER.map((k) => MONSTER_KINDS[k].minFloor), [1, 2, 3]);
+    assert.deepEqual(KIND_ORDER.map((k) => MONSTER_KINDS[k].minFloor), [1, 2, 4]);
   });
 
-  test('UT-BST-02 能力の式（設計 3.1 と 11.2 の表の値）', () => {
+  test('UT-BST-02 能力の式（ポイント3 詳細設計 2.2 の KIND_TABLE）', () => {
     assert.deepEqual(monsterStats('shadowRat', 1), { hp: 6, atk: 2, def: 0 });
     assert.deepEqual(monsterStats('shadowRat', 5), { hp: 14, atk: 4, def: 1 });
-    assert.deepEqual(monsterStats('lurkerCrab', 2), { hp: 10, atk: 3, def: 1 });
-    assert.deepEqual(monsterStats('lurkerCrab', 4), { hp: 14, atk: 4, def: 2 });
-    assert.deepEqual(monsterStats('mossTurtle', 3), { hp: 20, atk: 5, def: 2 });
-    assert.deepEqual(monsterStats('mossTurtle', 5), { hp: 26, atk: 6, def: 3 });
+    assert.deepEqual(monsterStats('lurkerCrab', 2), { hp: 8, atk: 3, def: 1 });
+    assert.deepEqual(monsterStats('lurkerCrab', 4), { hp: 14, atk: 4, def: 1 });
+    assert.deepEqual(monsterStats('mossTurtle', 4), { hp: 18, atk: 4, def: 2 });
+    assert.deepEqual(monsterStats('mossTurtle', 6), { hp: 24, atk: 5, def: 3 });
+    assert.deepEqual(monsterStats('lurkerCrab', 5), { hp: 17, atk: 4, def: 2 });
+    assert.deepEqual(monsterStats('shadowRat', 10), { hp: 24, atk: 6, def: 3 });
   });
 
   test('UT-BST-03 経験値の式：種類と階で決まる', () => {
     assert.deepEqual([1, 2, 3].map((f) => expForKill('shadowRat', f)), [3, 4, 5]);
-    assert.deepEqual([2, 3, 4].map((f) => expForKill('lurkerCrab', f)), [8, 10, 12]);
-    assert.deepEqual([3, 4, 5].map((f) => expForKill('mossTurtle', f)), [14, 16, 18]);
+    assert.deepEqual([2, 3, 4].map((f) => expForKill('lurkerCrab', f)), [6, 8, 10]);
+    assert.deepEqual([4, 5, 6].map((f) => expForKill('mossTurtle', f)), [10, 12, 14]);
     assert.equal(expForKill('unknown', 1), 3, '不明な種類は影ネズミとして扱う');
   });
 
-  test('UT-BST-04 出現表の重み（設計 3.2 の表）', () => {
+  test('UT-BST-04 出現表の重み（ポイント3 詳細設計 2.2。苔がめは4階から）', () => {
     const w = (f) => spawnWeights(f).map((e) => `${e.kind}:${e.weight}`).join(',');
     assert.equal(w(1), 'shadowRat:10');
     assert.equal(w(2), 'shadowRat:8,lurkerCrab:3');
-    assert.equal(w(3), 'shadowRat:6,lurkerCrab:4,mossTurtle:2');
-    assert.equal(w(4), 'shadowRat:4,lurkerCrab:5,mossTurtle:3');
-    assert.equal(w(5), 'shadowRat:3,lurkerCrab:6,mossTurtle:4');
-    assert.equal(w(20), 'shadowRat:3,lurkerCrab:6,mossTurtle:5');
+    assert.equal(w(3), 'shadowRat:6,lurkerCrab:4');
+    assert.equal(w(4), 'shadowRat:4,lurkerCrab:5,mossTurtle:2');
+    assert.equal(w(5), 'shadowRat:3,lurkerCrab:6,mossTurtle:3');
+    assert.equal(w(8), 'shadowRat:3,lurkerCrab:6,mossTurtle:6');
+    assert.equal(w(20), 'shadowRat:3,lurkerCrab:6,mossTurtle:6');
   });
 
   test('UT-BST-05 pickKind：候補が1種類（1階）なら乱数を使わない', () => {
@@ -62,6 +65,7 @@ describe('bestiary', () => {
       lines.push(`${f}階 ${KIND_ORDER.map((k) => `${MONSTER_KINDS[k].name}${(count[k] / n * 100).toFixed(1)}%`).join(' ')}`);
     }
     assert.equal(spawnWeights(2).some((e) => e.kind === 'mossTurtle'), false, '2階に苔がめは出ない');
+    assert.equal(spawnWeights(3).some((e) => e.kind === 'mossTurtle'), false, '3階にも苔がめは出ない（4階から）');
     note(`UT-BST-06：${lines.join('／')}`);
   });
 

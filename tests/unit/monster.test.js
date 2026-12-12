@@ -171,9 +171,9 @@ describe('monster', () => {
 
   test('UT-MON-12 createMonster：ひそみガニは眠った状態、苔がめは休みなしで作られる', () => {
     const c = createMonster(7, 2, 3, 2, 'lurkerCrab');
-    assert.deepEqual(c, { id: 7, kind: 'lurkerCrab', name: 'ひそみガニ', x: 2, y: 3, hp: 10, maxHp: 10, atk: 3, def: 1, floor: 2, awake: false });
-    const t = createMonster(8, 4, 5, 3, 'mossTurtle');
-    assert.deepEqual(t, { id: 8, kind: 'mossTurtle', name: '苔がめ', x: 4, y: 5, hp: 20, maxHp: 20, atk: 5, def: 2, floor: 3, rest: false });
+    assert.deepEqual(c, { id: 7, kind: 'lurkerCrab', name: 'ひそみガニ', x: 2, y: 3, hp: 8, maxHp: 8, atk: 3, def: 1, floor: 2, awake: false });
+    const t = createMonster(8, 4, 5, 4, 'mossTurtle');
+    assert.deepEqual(t, { id: 8, kind: 'mossTurtle', name: '苔がめ', x: 4, y: 5, hp: 18, maxHp: 18, atk: 4, def: 2, floor: 4, rest: false });
   });
 
   test('UT-MON-13 ひそみガニ：5歩以内でも主人公から見えなければ眠ったまま', () => {
@@ -239,7 +239,7 @@ describe('monster', () => {
   });
 
   test('UT-MON-18 苔がめ：2ターンに1回だけ歩き、隣に着いたら毎ターン噛みつく', () => {
-    const s = makeState(['########', '#@....k#', '########'], { floor: 3 });
+    const s = makeState(['########', '#@....k#', '########'], { floor: 4 });
     const t = s.monsters[0];
     const log = [];
     for (let i = 0; i < 7; i++) { log.push(act(s, t)[0]); }
@@ -250,14 +250,14 @@ describe('monster', () => {
   });
 
   test('UT-MON-19 苔がめ：遠ければうろつかずに止まっている', () => {
-    const s = makeState(['##############', '#@..........k#', '##############'], { floor: 3 });
+    const s = makeState(['##############', '#@..........k#', '##############'], { floor: 4 });
     const t = s.monsters[0];
     for (let i = 0; i < 30; i++) assert.deepEqual(act(s, t), ['stay']);
     assert.equal(t.x, 12);
   });
 
   test('UT-MON-20 ひそみガニと苔がめの行動（攻撃以外）は乱数を使わない', () => {
-    const s = makeState(['############', '#@...c....k#', '############'], { floor: 3 });
+    const s = makeState(['############', '#@...c....k#', '############'], { floor: 4 });
     const ref = createRng(s.seed);
     for (let i = 0; i < 6; i++) {
       for (const m of s.monsters) {
@@ -289,5 +289,85 @@ describe('monster', () => {
     assert.ok(counts[5].shadowRat > 0 && counts[5].lurkerCrab > 0 && counts[5].mossTurtle > 0, '5階に3種類そろわない');
     assert.ok(counts[5].shadowRat < counts[5].lurkerCrab, '5階はひそみガニのほうが多い');
     note(`UT-MON-21：${[1, 2, 5].map((f) => `${f}階 影ネズミ${counts[f].shadowRat} ひそみガニ${counts[f].lurkerCrab} 苔がめ${counts[f].mossTurtle}`).join('／')}`);
+  });
+  // ---- ポイント3：踏み込み（詳細設計 2.4）と details ----
+  const actCtx = (s, m, ctx) => monsterAct(s, m, distanceMap(s.map, s.player.x, s.player.y, CHASE_DISTANCE), ctx);
+
+  test('UT-MON-22 踏み込み：影ネズミは待ったターンに近づいて隣に着くと、そのまま攻撃する', () => {
+    const s = makeState(['######', '#@.r.#', '######']);
+    const details = [];
+    const ev = actCtx(s, s.monsters[0], { waited: true, details });
+    assert.deepEqual(ev, ['chase', 'lunge', 'hurt']);
+    assert.equal(s.monsters[0].x, 2);
+    assert.ok(s.player.hp < 30);
+    assert.includes(s.messages[s.messages.length - 1], '影ネズミの踏み込み！あなたは ');
+    assert.equal(details.length, 1);
+    const d = details[0];
+    assert.deepEqual([d.type, d.sourceId, d.kind, d.lunge, d.damage], ['hurt', s.monsters[0].id, 'shadowRat', true, 30 - s.player.hp]);
+    assert.deepEqual([d.from, d.at], [{ x: 2, y: 1 }, { x: 1, y: 1 }]);
+  });
+
+  test('UT-MON-23 踏み込み：待たないターン（waited false）と ctx なしでは、着いたターンに攻撃しない', () => {
+    for (const ctx of [{ waited: false, details: [] }, undefined]) {
+      const s = makeState(['######', '#@.r.#', '######']);
+      const ev = actCtx(s, s.monsters[0], ctx);
+      assert.deepEqual(ev, ['chase']);
+      assert.equal(s.player.hp, 30);
+      if (ctx) assert.deepEqual(ctx.details, []);
+    }
+  });
+
+  test('UT-MON-24 踏み込み：ひそみガニは2歩進んで隣に着くと攻撃する。目を覚ましたターンは動かず攻撃しない', () => {
+    const s = makeState(['#######', '#@...c#', '#######'], { floor: 2 });
+    const c = s.monsters[0];
+    const details = [];
+    assert.deepEqual(actCtx(s, c, { waited: true, details }), ['wake']);
+    assert.equal(s.player.hp, 30, '目を覚ましたターンは攻撃しない');
+    assert.deepEqual(details.map((d) => d.type), ['wake']);
+    assert.deepEqual([details[0].sourceId, details[0].kind, details[0].at], [c.id, 'lurkerCrab', { x: 5, y: 1 }]);
+    assert.deepEqual(actCtx(s, c, { waited: true, details }), ['chase']);
+    assert.equal(c.x, 3, '2歩進んでもまだ隣ではない');
+    const ev = actCtx(s, c, { waited: true, details });
+    assert.deepEqual(ev, ['chase', 'lunge', 'hurt']);
+    assert.equal(c.x, 2);
+    assert.includes(s.messages.join('\n'), 'ひそみガニの踏み込み！');
+  });
+
+  test('UT-MON-25 踏み込み：苔がめは歩いたターンだけ。休むターンは攻撃しない。隣からは今までどおり「攻撃」', () => {
+    const s = makeState(['#####', '#@.k#', '#####'], { floor: 4 });
+    const t = s.monsters[0];
+    const details = [];
+    assert.deepEqual(actCtx(s, t, { waited: true, details }), ['chase', 'lunge', 'hurt']);
+    const hp1 = s.player.hp;
+    assert.ok(hp1 < 30);
+    const ev = actCtx(s, t, { waited: true, details });
+    assert.deepEqual(ev, ['hurt'], '隣からは普通の攻撃');
+    assert.equal(details[1].lunge, false);
+    assert.includes(s.messages[s.messages.length - 1], '苔がめの攻撃！');
+    const s2 = makeState(['######', '#@..k#', '######'], { floor: 4 });
+    const t2 = s2.monsters[0];
+    actCtx(s2, t2, { waited: true, details: [] });
+    assert.equal(t2.x, 3);
+    assert.deepEqual(actCtx(s2, t2, { waited: true, details: [] }), ['rest'], '休むターン');
+    assert.equal(s2.player.hp, 30);
+  });
+
+  test('UT-MON-26 踏み込みで HP が0になると playerKilled が付き、倒れたメッセージが出る', () => {
+    const s = makeState(['######', '#@.r.#', '######']);
+    s.player.hp = 1;
+    const ev = actCtx(s, s.monsters[0], { waited: true, details: [] });
+    assert.deepEqual(ev, ['chase', 'lunge', 'hurt', 'playerKilled']);
+    assert.equal(s.messages[s.messages.length - 1], 'あなたは倒れた……');
+  });
+
+  test('UT-MON-27 遠くをうろつく影ネズミは、待ったターンでも踏み込まない', () => {
+    const row = '#@' + '.'.repeat(CHASE_DISTANCE + 1) + 'r#';
+    const wall = '#'.repeat(row.length);
+    const s = makeState([wall, row, wall]);
+    for (let i = 0; i < 20; i++) {
+      const ev = actCtx(s, s.monsters[0], { waited: true, details: [] });
+      assert.ok(!ev.includes('lunge'));
+      if (distTo(s, s.monsters[0]) <= CHASE_DISTANCE) break;
+    }
   });
 });
