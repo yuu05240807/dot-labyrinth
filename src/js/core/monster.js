@@ -1,24 +1,27 @@
-// 敵の生成と行動（詳細設計 6章）
+// 敵の生成と行動（ポイント1 詳細設計 6章、ポイント2 詳細設計 4章）
 import {
-  RAT_BASE_HP, RAT_BASE_ATK, RAT_BASE_DEF, RAT_NAME,
   MONSTERS_BASE, MONSTERS_MAX, CHASE_DISTANCE, WANDER_CHANCE,
-  TILE_STAIRS, DIRS,
+  CRAB_WAKE_DISTANCE, CRAB_STEPS, TILE_STAIRS, DIRS,
 } from './constants.js';
+import { MONSTER_KINDS, monsterStats, pickKind } from './bestiary.js';
 import { getTile, isWalkableTile } from './dungeon.js';
 import { attack } from './combat.js';
 import { addMessage } from './message.js';
 
+/** 影ネズミの能力（ポイント1との互換のため残す） */
 export function ratStats(floor) {
-  return {
-    hp: RAT_BASE_HP + 2 * (floor - 1),
-    atk: RAT_BASE_ATK + Math.floor((floor - 1) / 2),
-    def: RAT_BASE_DEF + Math.floor((floor - 1) / 3),
-  };
+  return monsterStats('shadowRat', floor);
 }
 
-export function createMonster(id, x, y, floor) {
-  const s = ratStats(floor);
-  return { id, kind: 'shadowRat', name: RAT_NAME, x, y, hp: s.hp, maxHp: s.hp, atk: s.atk, def: s.def };
+export function createMonster(id, x, y, floor, kind = 'shadowRat') {
+  const s = monsterStats(kind, floor);
+  const m = {
+    id, kind, name: MONSTER_KINDS[kind].name, x, y,
+    hp: s.hp, maxHp: s.hp, atk: s.atk, def: s.def, floor,
+  };
+  if (kind === 'lurkerCrab') m.awake = false;
+  if (kind === 'mossTurtle') m.rest = false;
+  return m;
 }
 
 export function monsterCount(floor) {
@@ -26,7 +29,7 @@ export function monsterCount(floor) {
 }
 
 /**
- * 開始の部屋以外に敵を配置する。
+ * 開始の部屋以外に敵を配置する。種類は出現表（bestiary.js）で選ぶ。
  */
 export function spawnMonsters(map, rng, floor, firstId) {
   const monsters = [];
@@ -35,13 +38,14 @@ export function spawnMonsters(map, rng, floor, firstId) {
   const count = monsterCount(floor);
   let id = firstId;
   for (let n = 0; n < count; n++) {
+    const kind = pickKind(rng, floor);
     for (let tryNo = 0; tryNo < 50; tryNo++) {
       const r = rng.pick(rooms);
       const x = rng.int(r.x, r.x + r.w - 1);
       const y = rng.int(r.y, r.y + r.h - 1);
       if (getTile(map, x, y) === TILE_STAIRS) continue;
       if (monsters.some((m) => m.x === x && m.y === y)) continue;
-      monsters.push(createMonster(id++, x, y, floor));
+      monsters.push(createMonster(id++, x, y, floor, kind));
       break;
     }
   }
@@ -82,46 +86,51 @@ function isFree(state, x, y, self) {
   return !state.monsters.some((m) => m !== self && m.x === x && m.y === y);
 }
 
-/**
- * 敵1体の行動。メッセージは state.messages に加える。
- * @returns {string[]} 出来事
- */
-export function monsterAct(state, monster, dist) {
-  const p = state.player;
-  const manhattan = Math.abs(monster.x - p.x) + Math.abs(monster.y - p.y);
-  if (manhattan === 1) {
-    const { damage, killed } = attack(monster, p, state.rng);
-    addMessage(state, `${monster.name}の攻撃！あなたは ${damage} のダメージを受けた。`);
-    if (killed) {
-      addMessage(state, 'あなたは倒れた……');
-      return ['hurt', 'playerKilled'];
-    }
-    return ['hurt'];
-  }
+function isAdjacent(state, monster) {
+  return Math.abs(monster.x - state.player.x) + Math.abs(monster.y - state.player.y) === 1;
+}
 
-  const width = state.map.width;
-  const d = dist[monster.y * width + monster.x];
-  if (d >= 0 && d <= CHASE_DISTANCE) {
-    let best = null;
-    let bestDist = d;
-    for (const { dx, dy } of DIRS) {
-      const nx = monster.x + dx;
-      const ny = monster.y + dy;
-      if (nx < 0 || ny < 0 || nx >= width || ny >= state.map.height) continue;
-      const nd = dist[ny * width + nx];
-      if (nd < 0 || nd >= bestDist) continue;
-      if (!isFree(state, nx, ny, monster)) continue;
-      best = { x: nx, y: ny };
-      bestDist = nd;
-    }
-    if (best) {
-      monster.x = best.x;
-      monster.y = best.y;
-      return ['chase'];
-    }
-    return ['stay'];
-  }
+function distAt(state, dist, monster) {
+  return dist[monster.y * state.map.width + monster.x];
+}
 
+/** 主人公を攻撃する（4.2） */
+function monsterAttack(state, monster) {
+  const { damage, killed } = attack(monster, state.player, state.rng);
+  addMessage(state, `${monster.name}の攻撃！あなたは ${damage} のダメージを受けた。`);
+  if (killed) {
+    addMessage(state, 'あなたは倒れた……');
+    return ['hurt', 'playerKilled'];
+  }
+  return ['hurt'];
+}
+
+/** 距離マップに従って1歩近づく。動いたら true（4.2） */
+function chaseStep(state, monster, dist) {
+  const { width, height } = state.map;
+  let best = null;
+  let bestDist = distAt(state, dist, monster);
+  for (const { dx, dy } of DIRS) {
+    const nx = monster.x + dx;
+    const ny = monster.y + dy;
+    if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+    const nd = dist[ny * width + nx];
+    if (nd < 0 || nd >= bestDist) continue;
+    if (!isFree(state, nx, ny, monster)) continue;
+    best = { x: nx, y: ny };
+    bestDist = nd;
+  }
+  if (!best) return false;
+  monster.x = best.x;
+  monster.y = best.y;
+  return true;
+}
+
+/** 影ネズミ：追いかける。遠ければうろつく */
+function ratAct(state, monster, dist) {
+  if (isAdjacent(state, monster)) return monsterAttack(state, monster);
+  const d = distAt(state, dist, monster);
+  if (d >= 0 && d <= CHASE_DISTANCE) return [chaseStep(state, monster, dist) ? 'chase' : 'stay'];
   if (state.rng.chance(WANDER_CHANCE)) {
     const { dx, dy } = state.rng.pick(DIRS);
     const nx = monster.x + dx;
@@ -133,4 +142,58 @@ export function monsterAct(state, monster, dist) {
     }
   }
   return ['stay'];
+}
+
+/** ひそみガニ：眠って待ち伏せ、見えて近いと目を覚まし、2歩ずつ詰める */
+function crabAct(state, monster, dist) {
+  const d = distAt(state, dist, monster);
+  if (!monster.awake) {
+    const seen = state.visible && state.visible[monster.y * state.map.width + monster.x] === 1;
+    if (seen && d >= 0 && d <= CRAB_WAKE_DISTANCE) {
+      monster.awake = true;
+      addMessage(state, `${monster.name}が飛び出してきた！`);
+      return ['wake'];
+    }
+    return ['sleep'];
+  }
+  if (isAdjacent(state, monster)) return monsterAttack(state, monster);
+  if (d >= 0 && d <= CHASE_DISTANCE) {
+    let moved = false;
+    for (let step = 0; step < CRAB_STEPS; step++) {
+      if (!chaseStep(state, monster, dist)) break;
+      moved = true;
+      if (isAdjacent(state, monster)) break;
+    }
+    return [moved ? 'chase' : 'stay'];
+  }
+  monster.awake = false;
+  return ['hide'];
+}
+
+/** 苔がめ：2ターンに1歩だけ近づく。隣なら毎ターン噛みつく。うろつかない */
+function turtleAct(state, monster, dist) {
+  if (isAdjacent(state, monster)) return monsterAttack(state, monster);
+  const d = distAt(state, dist, monster);
+  if (d >= 0 && d <= CHASE_DISTANCE) {
+    if (monster.rest) {
+      monster.rest = false;
+      return ['rest'];
+    }
+    if (chaseStep(state, monster, dist)) {
+      monster.rest = true;
+      return ['chase'];
+    }
+  }
+  return ['stay'];
+}
+
+const BEHAVIORS = { shadowRat: ratAct, lurkerCrab: crabAct, mossTurtle: turtleAct };
+
+/**
+ * 敵1体の行動。種類ごとの行動に振り分ける。メッセージは state.messages に加える。
+ * @returns {string[]} 出来事
+ */
+export function monsterAct(state, monster, dist) {
+  const act = BEHAVIORS[monster.kind] || ratAct;
+  return act(state, monster, dist);
 }

@@ -1,9 +1,12 @@
-// 画面の切り替えと、入力からゲームへの受け渡し（詳細設計 8.5）
+// 画面の切り替えと、入力からゲームへの受け渡し（ポイント1 詳細設計 8.5、ポイント2 詳細設計 7.6）
 import { createGame, performAction } from '../core/game.js';
 import { createRenderer } from './render.js';
 import { createHud, formatFloor } from './hud.js';
 import { bindInput, commandToAction } from './input.js';
 import { SPRITES, createSpriteCanvas } from './sprites.js';
+
+/** タイトル画面に並べる絵 */
+export const TITLE_ART = Object.freeze(['hero', 'shadowRat', 'lurkerCrab', 'mossTurtle']);
 
 /**
  * @param {{doc:Document, win:Window, fixedSeed:(number|null), newSeed:()=>number}} options
@@ -22,18 +25,21 @@ export function createApp({ doc, win, fixedSeed, newSeed }) {
     hpBar: $('hud-hpbar'),
     messages: $('messages'),
     descend: $('btn-descend'),
+    level: $('hud-level'),
+    exp: $('hud-exp'),
+    expBar: $('hud-expbar'),
   });
 
   // タイトル画面の絵
   const art = $('title-art');
   if (art) {
-    art.appendChild(createSpriteCanvas(doc, SPRITES.hero, 8));
-    art.appendChild(createSpriteCanvas(doc, SPRITES.shadowRat, 8));
+    for (const name of TITLE_ART) art.appendChild(createSpriteCanvas(doc, SPRITES[name], 8));
   }
 
   const app = {
     game: null,
     screen: 'title',
+    nextSeed: null,
     start,
     handleCommand,
     render,
@@ -52,8 +58,20 @@ export function createApp({ doc, win, fixedSeed, newSeed }) {
     hud.update(app.game);
   }
 
+  function pickSeed() {
+    return fixedSeed !== null && fixedSeed !== undefined ? fixedSeed : newSeed();
+  }
+
+  /** タイトル画面に、次に始めるゲームのシードを出す（指摘 No.2） */
+  function prepareTitle() {
+    app.nextSeed = pickSeed();
+    const el = $('title-seed');
+    if (el) el.textContent = `シード ${app.nextSeed}`;
+  }
+
   function start() {
-    const seed = fixedSeed !== null && fixedSeed !== undefined ? fixedSeed : newSeed();
+    const seed = app.nextSeed !== null ? app.nextSeed : pickSeed();
+    app.nextSeed = null;
     app.game = createGame(seed);
     show('playing');
     render();
@@ -62,6 +80,7 @@ export function createApp({ doc, win, fixedSeed, newSeed }) {
   function showGameOver() {
     const g = app.game;
     $('go-floor').textContent = formatFloor(g.floor);
+    $('go-level').textContent = `レベル ${g.player.level}`;
     $('go-kills').textContent = String(g.kills);
     $('go-turns').textContent = String(g.turn);
     $('go-seed').textContent = String(g.seed);
@@ -86,6 +105,7 @@ export function createApp({ doc, win, fixedSeed, newSeed }) {
   }
 
   bindInput(win, doc.body, handleCommand);
+  prepareTitle();
   show('title');
   return app;
 }

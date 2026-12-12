@@ -1,31 +1,33 @@
-// 視界の計算（詳細設計 4章）
+// 視界の計算（ポイント2 詳細設計 6章：対称なシャドウキャスティング）
 import { TILE_WALL } from './constants.js';
 import { inBounds } from './dungeon.js';
 
-/**
- * ブレゼンハムの直線で、始点から終点までのマスを返す（両端を含む）。
- */
-export function lineCells(x0, y0, x1, y1) {
-  const cells = [];
-  const dx = Math.abs(x1 - x0);
-  const dy = -Math.abs(y1 - y0);
-  const sx = x0 < x1 ? 1 : -1;
-  const sy = y0 < y1 ? 1 : -1;
-  let err = dx + dy;
-  let x = x0;
-  let y = y0;
-  for (;;) {
-    cells.push({ x, y });
-    if (x === x1 && y === y1) break;
-    const e2 = 2 * err;
-    if (e2 >= dy) { err += dy; x += sx; }
-    if (e2 <= dx) { err += dx; y += sy; }
-  }
-  return cells;
+// 四分円ごとの (depth, col) → マップの座標への変換（上、下、右、左）
+const QUADRANTS = [
+  (ox, oy, depth, col) => [ox + col, oy - depth],
+  (ox, oy, depth, col) => [ox + col, oy + depth],
+  (ox, oy, depth, col) => [ox + depth, oy + col],
+  (ox, oy, depth, col) => [ox - depth, oy + col],
+];
+
+// 傾きは分数 {n: 分子, d: 分母（正）} で持つ（小数の誤差を避ける）
+function slope(depth, col) {
+  return { n: 2 * col - 1, d: 2 * depth };
+}
+
+// floor(depth × s ＋ 1/2)
+function roundTiesUp(depth, s) {
+  return Math.floor((2 * depth * s.n + s.d) / (2 * s.d));
+}
+
+// ceil(depth × s − 1/2)
+function roundTiesDown(depth, s) {
+  return Math.ceil((2 * depth * s.n - s.d) / (2 * s.d));
 }
 
 /**
  * (ox, oy) から半径 radius の範囲で見えるマスを求める。
+ * 床どうしでは「A から B が見える ⇔ B から A が見える」が成り立つ。
  * @returns {Uint8Array} 見えるマスが1
  */
 export function computeFov(map, ox, oy, radius) {
@@ -35,22 +37,39 @@ export function computeFov(map, ox, oy, radius) {
   visible[oy * width + ox] = 1;
   const limit = radius * (radius + 1);
 
-  for (let dy = -radius; dy <= radius; dy++) {
-    for (let dx = -radius; dx <= radius; dx++) {
-      if (dx * dx + dy * dy > limit) continue;
-      const tx = ox + dx;
-      const ty = oy + dy;
-      if (!inBounds(map, tx, ty)) continue;
-      const line = lineCells(ox, oy, tx, ty);
-      let blocked = false;
-      for (let i = 1; i < line.length - 1; i++) {
-        if (tiles[line[i].y * width + line[i].x] === TILE_WALL) { blocked = true; break; }
-      }
-      if (!blocked) visible[ty * width + tx] = 1;
-    }
+  function isWallAt(x, y) {
+    return !inBounds(map, x, y) || tiles[y * width + x] === TILE_WALL;
   }
 
-  // 補完：見えている床に接する壁は見えることにする
+  function reveal(x, y) {
+    if (!inBounds(map, x, y)) return;
+    const dx = x - ox;
+    const dy = y - oy;
+    if (dx * dx + dy * dy > limit) return;
+    visible[y * width + x] = 1;
+  }
+
+  function scan(transform, depth, start, end) {
+    if (depth > radius) return;
+    const minCol = roundTiesUp(depth, start);
+    const maxCol = roundTiesDown(depth, end);
+    let prevWall = null;
+    for (let col = minCol; col <= maxCol; col++) {
+      const [x, y] = transform(ox, oy, depth, col);
+      const wall = isWallAt(x, y);
+      // 対称の条件：depth×start ≤ col ≤ depth×end
+      const symmetric = col * start.d >= depth * start.n && col * end.d <= depth * end.n;
+      if (wall || symmetric) reveal(x, y);
+      if (prevWall === true && !wall) start = slope(depth, col);
+      if (prevWall === false && wall) scan(transform, depth + 1, start, slope(depth, col));
+      prevWall = wall;
+    }
+    if (prevWall === false) scan(transform, depth + 1, start, end);
+  }
+
+  for (const transform of QUADRANTS) scan(transform, 1, { n: -1, d: 1 }, { n: 1, d: 1 });
+
+  // 補完：見えている床に接する壁は見えることにする（部屋の角の壁が欠けて見えるのを防ぐ）
   const extra = [];
   for (let dy = -radius; dy <= radius; dy++) {
     for (let dx = -radius; dx <= radius; dx++) {

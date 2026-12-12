@@ -1,7 +1,6 @@
-// ゲームの状態と1ターンの進行（詳細設計 7章）
+// ゲームの状態と1ターンの進行（ポイント1 詳細設計 7章、ポイント2 詳細設計 5章）
 import {
-  PLAYER_MAX_HP, PLAYER_ATK, PLAYER_DEF, REGEN_INTERVAL,
-  FOV_RADIUS, CHASE_DISTANCE, TILE_STAIRS,
+  REGEN_INTERVAL, FOV_RADIUS, CHASE_DISTANCE, TILE_STAIRS,
 } from './constants.js';
 import { createRng, deriveSeed } from './rng.js';
 import { generateDungeon, getTile, isWalkableTile } from './dungeon.js';
@@ -9,13 +8,15 @@ import { computeFov } from './fov.js';
 import { attack } from './combat.js';
 import { spawnMonsters, distanceMap, monsterAct } from './monster.js';
 import { addMessage } from './message.js';
+import { createPlayerStats, gainExp } from './progression.js';
+import { expForKill } from './bestiary.js';
 
 export { addMessage };
 
 function createPlayer() {
   return {
     id: 0, kind: 'player', name: 'あなた', x: 0, y: 0,
-    hp: PLAYER_MAX_HP, maxHp: PLAYER_MAX_HP, atk: PLAYER_ATK, def: PLAYER_DEF,
+    ...createPlayerStats(),
   };
 }
 
@@ -78,6 +79,13 @@ export function isOnStairs(state) {
   return getTile(state.map, state.player.x, state.player.y) === TILE_STAIRS;
 }
 
+/** レベルアップのメッセージ（ポイント2 詳細設計 2.4） */
+export function levelUpMessage(up) {
+  let text = `レベル${up.level}に上がった！ 最大HP+${up.maxHp} 攻撃力+${up.atk}`;
+  if (up.def > 0) text += ` 防御力+${up.def}`;
+  return text;
+}
+
 function endTurn(state, events) {
   state.turn += 1;
   const p = state.player;
@@ -110,8 +118,15 @@ export function performAction(state, action) {
       if (killed) {
         state.monsters = state.monsters.filter((m) => m !== target);
         state.kills += 1;
-        addMessage(state, `${target.name}を倒した。`);
-        events.push('kill');
+        const gained = expForKill(target.kind, target.floor || state.floor);
+        addMessage(state, `${target.name}を倒した。経験値を ${gained} 得た。`);
+        events.push('kill', 'exp');
+        for (const up of gainExp(p, gained)) {
+          addMessage(state, levelUpMessage(up));
+          events.push('levelup');
+        }
+      } else if (target.kind === 'lurkerCrab') {
+        target.awake = true;
       }
     } else if (!isWalkable(state, nx, ny)) {
       return { acted: false, events: ['blocked'] };
@@ -137,6 +152,8 @@ export function performAction(state, action) {
     return { acted: false, events: ['ignored'] };
   }
 
+  // 主人公の行動後の位置で視界を計算する（ひそみガニが「見えているか」を判定するため）
+  updateVisibility(state);
   const dist = distanceMap(state.map, p.x, p.y, CHASE_DISTANCE);
   for (const m of state.monsters) {
     if (p.hp <= 0) break;

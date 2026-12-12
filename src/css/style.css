@@ -61,7 +61,7 @@ button {
 
 .tagline { margin: 0; color: var(--muted); }
 
-.title-art { display: flex; gap: 24px; }
+.title-art { display: flex; gap: 16px; }
 .title-art canvas { image-rendering: pixelated; width: 64px; height: 64px; }
 
 .btn-primary {
@@ -75,6 +75,8 @@ button {
   box-shadow: 0 4px 0 var(--accent-dark);
 }
 .btn-primary:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--accent-dark); }
+
+.title-seed { margin: -6px 0 0; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 
 .howto {
   width: 100%;
@@ -100,24 +102,29 @@ button {
 .hud {
   grid-area: hud;
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 4px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px 12px;
   font-weight: bold;
 }
+.hud-row { display: flex; align-items: center; gap: 12px; }
 .hud-floor { color: var(--accent); white-space: nowrap; }
 .hud-hp { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hpbar { flex: 1; height: 10px; background: #000; border-radius: 5px; overflow: hidden; }
 #hud-hpbar { height: 100%; width: 100%; background: #4cc36a; }
+.hud-level { color: #9fd0ff; white-space: nowrap; min-width: 3.2em; }
+.hud-exp { white-space: nowrap; font-size: 14px; font-variant-numeric: tabular-nums; }
+.expbar { flex: 1; height: 6px; background: #000; border-radius: 3px; overflow: hidden; }
+#hud-expbar { height: 100%; width: 0%; background: #5aa9e6; }
 
 .map-area { grid-area: map; }
 #map {
   display: block;
   width: 100%;
-  max-width: max(220px, calc((100vh - 400px) * 240 / 176));
+  max-width: max(220px, calc((100vh - 430px) * 240 / 176));
   height: auto;
   margin: 0 auto;
   aspect-ratio: 240 / 176;
@@ -140,7 +147,13 @@ button {
   line-height: 1.5;
   height: calc(4 * 1.5em + 14px);
   overflow: hidden;
+  /* 下寄せ：最新のメッセージを必ず欄の下端に見せ、入りきらないときは古いほう（上）を切る（指摘 No.1） */
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
 }
+.messages li { flex: none; }
+.messages li.latest { color: #ffffff; }
 
 .controls {
   grid-area: controls;

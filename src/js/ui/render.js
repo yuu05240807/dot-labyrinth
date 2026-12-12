@@ -1,4 +1,4 @@
-// Canvas への描画（詳細設計 8.2）
+// Canvas への描画（ポイント1 詳細設計 8.2、ポイント2 詳細設計 7.2）
 import { TILE_WALL, TILE_STAIRS } from '../core/constants.js';
 import { SPRITES, SPRITE_SIZE, createSpriteCanvas } from './sprites.js';
 
@@ -6,6 +6,8 @@ export const VIEW_COLS = 15;
 export const VIEW_ROWS = 11;
 export const TILE_PX = 16;
 export const DARK_ALPHA = 0.6;
+/** 敵の種類ごとの絵（kind と同じ名前） */
+export const MONSTER_SPRITES = Object.freeze(['shadowRat', 'lurkerCrab', 'mossTurtle']);
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -34,8 +36,7 @@ export function createRenderer(canvas) {
     img[name] = createSpriteCanvas(doc, SPRITES[name], scale);
     dark[name] = createSpriteCanvas(doc, SPRITES[name], scale, DARK_ALPHA);
   }
-  img.hero = createSpriteCanvas(doc, SPRITES.hero, scale);
-  img.shadowRat = createSpriteCanvas(doc, SPRITES.shadowRat, scale);
+  for (const name of ['hero', ...MONSTER_SPRITES]) img[name] = createSpriteCanvas(doc, SPRITES[name], scale);
 
   function tileName(tile) {
     if (tile === TILE_WALL) return 'wall';

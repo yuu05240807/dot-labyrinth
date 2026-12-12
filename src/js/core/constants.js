@@ -44,3 +44,16 @@ export const DIRS = Object.freeze([
   Object.freeze({ dx: -1, dy: 0 }),
   Object.freeze({ dx: 1, dy: 0 }),
 ]);
+
+// ---- ポイント2：成長（詳細設計 1章・2章） ----
+export const HP_PER_LEVEL = 5;
+export const ATK_PER_LEVEL = 1;
+export const DEF_LEVEL_STEP = 2;
+export const MAX_LEVEL = 30;
+export const EXP_BASE = 5;
+
+// ---- ポイント2：新しい敵（詳細設計 1章・4章） ----
+export const CRAB_NAME = 'ひそみガニ';
+export const TURTLE_NAME = '苔がめ';
+export const CRAB_WAKE_DISTANCE = 5;
+export const CRAB_STEPS = 2;
