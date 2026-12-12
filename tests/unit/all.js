@@ -8,3 +8,7 @@ import './bestiary.test.js';
 import './monster.test.js';
 import './game.test.js';
 import './ui.test.js';
+import './rest.test.js';
+import './input.test.js';
+import './effects.test.js';
+import './audio.test.js';
