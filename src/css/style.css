@@ -322,7 +322,7 @@ button {
 .char-card canvas { grid-row: 1 / span 4; image-rendering: pixelated; }
 .char-card .c-name { font-size: 17px; font-weight: bold; color: var(--text); }
 .char-card.locked .c-name { color: var(--muted); }
-.char-card .c-new { color: #ff7a5c; font-size: 12px; margin-left: 6px; }
+.char-card .c-new { color: #ff7a5c; font-size: 12px; margin-left: 6px; display: inline-block; white-space: nowrap; }
 .char-card .c-line b { color: var(--accent); font-weight: bold; }
 .char-card .c-rec { color: var(--muted); font-size: 12px; }
 .select-warn { margin: 0; color: #ff7a5c; font-size: 13px; }
@@ -330,7 +330,7 @@ button {
 .btn-back { height: 40px; padding: 0 16px; font-size: 15px; color: var(--text); }
 .select-help { margin: 0; color: var(--muted); font-size: 12px; }
 
-.inventory-panel { width: min(420px, 100%); text-align: left; }
+.inventory-panel { width: min(420px, 100%); text-align: left; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
 .inventory-panel h2 { color: var(--accent); font-size: 20px; }
 .inv-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .inv-list button {

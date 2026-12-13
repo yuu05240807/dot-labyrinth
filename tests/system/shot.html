@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -11,11 +11,13 @@
 </head>
 <body>
 <!--
-  使い方：shot.html?scenario=title|play|stairs|gameover|levelup|enemies|messages|battle|many|sound&seed=数値&w=390&h=844
+  使い方：shot.html?scenario=title|play|stairs|gameover|levelup|enemies|messages|battle|many|sound|select|unlocked|mokko|inventory|lantern|dark|continue&seed=数値&w=390&h=844
         （&font=wide で全角幅の和文フォント）
   battle：攻撃した瞬間の演出（白い点滅と黄色の数字、反撃の赤い点滅と赤い数字）を残して撮る。
   many：1回の操作で5件以上のメッセージが出た場面（欄が上へ伸びてマップに重なる。指摘 No.11）。
   sound：音を切った状態の表示（♪切）。
+  ポイント4：select（キャラ選択）、unlocked（モッコを解放したキャラ選択）、mokko（モッコで遊ぶ）、inventory（持ち物）、
+  lantern（ともしびが細い・床のアイテム）、dark（灯が消えた）、continue（開き直したタイトルの［つづきから］）。
   実際のゲーム画面（src/index.html）を iframe で開き、キー入力を送って場面を作る。
   ヘッドレス Edge の --screenshot と --window-size で撮影する。
 -->
@@ -31,10 +33,13 @@
   // w と h を指定したときは iframe をその大きさに固定して、スマホ相当の画面を作る。
   if (params.get('w')) frame.style.width = `${Number(params.get('w'))}px`;
   if (params.get('h')) frame.style.height = `${Number(params.get('h'))}px`;
-  frame.src = `../../src/index.html?seed=${encodeURIComponent(seed)}`;
+  // ポイント4：テスト用の入口（window.__dotLabyrinth）は ?debug=1 のときだけある（指摘 No.6）
+  let reloaded = false;
+  frame.src = `../../src/index.html?seed=${encodeURIComponent(seed)}&debug=1`;
 
   function key(win, k) {
     win.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    win.dispatchEvent(new win.KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true }));
   }
 
   frame.addEventListener('load', () => {
@@ -46,7 +51,17 @@
     }
     const app = win.__dotLabyrinth;
     if (scenario === 'title') return;
-    key(win, 'Enter');
+    if (scenario === 'continue' && reloaded) return; // 開き直したタイトル（［つづきから］がある）
+    key(win, 'Enter'); // タイトル → キャラ選択
+    if (scenario === 'select') return;
+    if (scenario === 'unlocked' || scenario === 'mokko') {
+      // モッコを解放した状態にする（地下7階に着いたときと同じ記録）
+      app.meta.unlocked = ['honoka', 'mokko'];
+      app.meta.newlyUnlocked = ['mokko'];
+      key(win, 'ArrowRight');
+      if (scenario === 'unlocked') return;
+    }
+    key(win, 'Enter'); // キャラ選択 → 始める
     const g = app.game;
     // 通れる方向へ数歩進む（壁なら別の方向）
     const dirs = [['ArrowRight', 1, 0], ['ArrowDown', 0, 1], ['ArrowLeft', -1, 0], ['ArrowUp', 0, -1]];
@@ -145,6 +160,34 @@
         if (g.map.tiles[y * g.map.width + x] !== 0) { m.x = x; m.y = y; break; }
       }
       key(win, ' ');
+    }
+    // ---- ポイント4 ----
+    if (scenario === 'inventory') {
+      // 持ち物の画面（3種類と、ひかりの雫をもう1つ）
+      g.player.bag = [{ kind: 'lightDrop' }, { kind: 'sunBerry' }, { kind: 'starSand' }, { kind: 'lightDrop' }];
+      key(win, 'i');
+    }
+    if (scenario === 'lantern') {
+      // ともしびが細い場面。床に3種類のアイテムを置いて見せる
+      center(g.map.rooms[0]);
+      const { x, y } = g.player;
+      const free = [[2, 0], [-2, 0], [0, 2], [0, -2], [2, 1], [-2, -1]].filter(([dx, dy]) => g.map.tiles[(y + dy) * g.map.width + x + dx] !== 0);
+      g.items = ['lightDrop', 'sunBerry', 'starSand'].slice(0, free.length).map((kind, i) => ({ kind, x: x + free[i][0], y: y + free[i][1] }));
+      g.player.lantern = 26;
+      key(win, ' ');
+    }
+    if (scenario === 'dark') {
+      // 灯が消えた場面（見える範囲が狭い）
+      center(g.map.rooms[0]);
+      g.player.lantern = 1;
+      key(win, ' ');
+      for (let i = 0; i < 10 && g.player.lantern > 0; i++) key(win, ' ');
+    }
+    if (scenario === 'continue') {
+      // 少し遊んでから開き直す → タイトルに［つづきから］が出る
+      key(win, ' ');
+      reloaded = true;
+      frame.src = `../../src/index.html?seed=${encodeURIComponent(seed)}&debug=1&r=1`;
     }
   });
 </script>

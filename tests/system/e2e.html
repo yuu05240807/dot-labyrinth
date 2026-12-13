@@ -13,6 +13,7 @@
 <!--
   総合テスト：実際のゲーム画面（src/index.html）を iframe で開き、キー入力とボタンのクリックで操作して確かめる。
   使い方：e2e.html?w=1280&h=800（PC 相当）／e2e.html?w=390&h=844（スマホ相当）
+  ポイント4：ゲームは ?debug=1 を付けて開く（window.__dotLabyrinth はそのときだけある。指摘 No.6）。
   font=wide を付けると、iframe の中のページの文字を全角幅の和文フォント（Noto Sans JP。Android と同じく仮名が全角幅）にする（指摘 No.1 の確認）。
   iframe の大きさを w×h に固定するので、ヘッドレス Edge のウィンドウ幅の下限に関係なく、その画面幅でのレイアウトを確かめられる。
 -->
@@ -38,7 +39,7 @@
   const WIDE = params.get('font') === 'wide';
   const label = `${W}x${H}${WIDE ? '（全角幅フォント）' : ''}`;
 
-  function load() {
+  function load(extra = '&debug=1') {
     return new Promise((resolve) => {
       frame.onload = () => {
         if (WIDE) {
@@ -48,7 +49,7 @@
         }
         resolve();
       };
-      frame.src = `../../src/index.html?seed=${SEED}&t=${Date.now()}`;
+      frame.src = `../../src/index.html?seed=${SEED}${extra}&t=${Date.now()}`;
     });
   }
 
@@ -78,6 +79,7 @@
     g().player.x = r.x + Math.floor(r.w / 2);
     g().player.y = r.y + Math.floor(r.h / 2);
     g().monsters = [];
+    g().player.lantern = g().player.lanternMax;
     updateVisibility(g());
     app.render();
   }
@@ -115,16 +117,22 @@
       assert.equal(doc.querySelectorAll('#title-art canvas').length, 4, 'タイトルの絵（旅人と敵3種類）');
     });
 
-    test('ST-03 F-12 F-13 Enter キーでゲームが始まる', () => {
+    test('ST-03 F-12 F-13 F-33 Enter キーでキャラ選択になり、もう一度 Enter で始まる（ポイント4）', () => {
+      key('Enter');
+      assert.equal(app.screen, 'select', 'ポイント4：タイトルの次はキャラ選択');
+      assert.ok(shown($('screen-select')));
+      assert.ok(!shown($('screen-title')));
       key('Enter');
       assert.equal(app.screen, 'playing');
+      assert.equal(g().charId, 'honoka');
       assert.ok(!shown($('screen-title')));
+      assert.ok(!shown($('screen-select')));
       assert.ok(shown($('screen-game')));
       assert.ok(!shown($('screen-gameover')));
     });
 
     test('ST-04 N-04 ゲーム画面：情報欄・マップ・メッセージ欄・操作ボタンがすべて画面内に収まる', () => {
-      for (const sel of ['.hud', '#map', '#messages', '.dpad', '#btn-descend', '#hud-rest', '#btn-sound-game',
+      for (const sel of ['.hud', '#map', '#messages', '.dpad', '#btn-descend', '#hud-rest', '#btn-sound-game', '#hud-lantern', '#btn-skill', '#btn-bag',
         '[data-cmd="up"]', '[data-cmd="down"]', '[data-cmd="left"]', '[data-cmd="right"]', '[data-cmd="wait"]']) {
         assert.ok(inViewport(doc.querySelector(sel)), `${sel} ${JSON.stringify(doc.querySelector(sel).getBoundingClientRect())}`);
       }
@@ -211,7 +219,7 @@
       assert.equal(g().turn, turn);
     });
 
-    test('ST-11 F-04 F-05 プレイヤーが1回行動すると、近くの敵が1歩近づく', () => {
+    test('ST-11 F-04 F-05 F-40 プレイヤーが1回行動すると近くの敵が近づく（ポイント4：待つと詰め寄りでもう1歩）', () => {
       placeInRoom(0);
       const p = pos();
       const r = g().map.rooms[0];
@@ -222,7 +230,7 @@
       const before = Math.abs(m.x - p.x) + Math.abs(m.y - p.y);
       key(' ');
       const after = Math.abs(m.x - p.x) + Math.abs(m.y - p.y);
-      assert.equal(after, before - 1, `${before} → ${after}`);
+      assert.equal(after, Math.max(1, before - 2), `${before} → ${after}`);
     });
 
     test('ST-12 F-06 F-07 F-10 敵に向かって進むと攻撃し、敵からも攻撃される。メッセージが出る', () => {
@@ -362,6 +370,9 @@
       const crab = createMonster(91, p.x - 3, p.y, 3, 'lurkerCrab');
       const turtle = createMonster(92, p.x + 3, p.y, 4, 'mossTurtle');
       g().monsters = [crab, turtle];
+      // ポイント4：この項目は敵それぞれの歩き方（ポイント2）を見るので、詰め寄り（待ったときのもう1歩）は切って確かめる。詰め寄りは ST-11 と単体・結合テストで確かめる
+      const savedRules = g().rules;
+      g().rules = { ...savedRules, closeIn: false };
       app.render();
       assert.deepEqual(mapPixel(crab.x, crab.y, 8, 8), [0xac, 0xa6, 0x9c, 255], 'ひそみガニの甲羅');
       assert.deepEqual(mapPixel(turtle.x, turtle.y, 5, 10), [0xa8, 0x74, 0x3f, 255], '苔がめの甲羅');
@@ -376,6 +387,7 @@
       key(' ');
       assert.equal(d(turtle), 1, '苔がめはまた1歩');
       assert.includes($('messages').textContent, 'ひそみガニの攻撃！');
+      g().rules = savedRules;
     });
 
     test('ST-25 指摘No.1 長いメッセージが続いても、最新のメッセージは欄の中に全部見える', () => {
@@ -587,6 +599,8 @@
       app = win.__dotLabyrinth;
       assert.equal(app.screen, 'title');
       click('#btn-start');
+      assert.equal(app.screen, 'select', 'ポイント4：［はじめる］でキャラ選択');
+      click('#btn-go');
       assert.equal(app.screen, 'playing');
       assert.ok(shown($('screen-game')));
     });
@@ -611,6 +625,230 @@
       assert.ok(rules > 10, 'CSS を読めていない');
       const canvases = doc.querySelectorAll('canvas').length;
       note(`${label}：CSS ルール ${rules} 個に url() なし、canvas ${canvases} 枚（マップ1、タイトルの絵4）`);
+    });
+
+    // ---- ポイント4（詳細設計 14.3） ----
+    const reload = async (extra) => {
+      await load(extra);
+      win = frame.contentWindow;
+      doc = frame.contentDocument;
+      app = win.__dotLabyrinth;
+    };
+    const fits = () => doc.documentElement.scrollWidth <= W && doc.documentElement.scrollHeight <= H;
+
+    test('ST-40 F-37 N-10 情報欄の「灯 N」とバーと言葉：細い（30 以下）・消えそう（10 以下）・消えた（0）で色と言葉が変わり、1行に収まる', () => {
+      placeInRoom(0);
+      const word = $('hud-lantern-word');
+      const top0 = $('hud-lantern').getBoundingClientRect().top;
+      const cases = [[100, '', ''], [30, '細い', 'low'], [10, '消えそう', 'critical'], [0, '消えた', 'out']];
+      const seen = [];
+      for (const [v, w, cls] of cases) {
+        g().player.lantern = v;
+        app.render();
+        assert.equal($('hud-lantern').textContent, `灯 ${v}`);
+        assert.equal(word.textContent, w);
+        if (cls) assert.ok($('hud-lantern').classList.contains(cls) || word.classList.contains(cls) || $('hud-lanternbar').classList.contains(cls), `${v} で ${cls}`);
+        if (w) assert.ok(inViewport(word), `言葉「${w}」が画面内`);
+        const r = word.getBoundingClientRect();
+        if (w) assert.ok(Math.abs(r.top - top0) < 12, `言葉が「灯 N」と同じ行 ${r.top} / ${top0}`);
+        seen.push(`${v}:${win.getComputedStyle($('hud-lantern')).color}`);
+      }
+      assert.ok(fits(), 'はみ出さない');
+      g().player.lantern = g().player.lanternMax;
+      app.render();
+      note(`${label}：ともしびの色 ${seen.join('、')}`);
+    });
+
+    test('ST-41 F-34 F-35 特技：Q キーで「ランタンをかざす」を使うと見える範囲が広がり、ボタンが「この階は済」になる。2回目はターンを使わない', () => {
+      placeInRoom(0);
+      g().player.skillLeft = 1;
+      g().player.buffs.raise = 0;
+      app.render();
+      assert.includes($('btn-skill').textContent, 'あと1回');
+      const vis0 = g().visible.reduce((a, b) => a + b, 0);
+      const turn = g().turn;
+      key('q');
+      assert.equal(g().turn, turn + 1);
+      assert.ok(g().player.buffs.raise > 0);
+      assert.includes(lastMsg(), 'ランタンを高くかざした');
+      const vis1 = g().visible.reduce((a, b) => a + b, 0);
+      assert.ok(vis1 >= vis0, `見えるマス ${vis0} → ${vis1}`);
+      assert.includes($('btn-skill').textContent, 'この階は済');
+      key('q');
+      assert.equal(g().turn, turn + 1, '2回目はターンを使わない');
+      assert.includes(lastMsg(), 'もう使えない');
+      click('#btn-skill');
+      assert.equal(g().turn, turn + 1, 'ボタンでも同じ');
+      note(`${label}：かざす前 ${vis0} マス、かざしたあと ${vis1} マスが見える`);
+    });
+
+    test('ST-42 F-38 F-39 持ち物：歩いて拾い（ターンは歩いた1回）、I キーと［持ち物］ボタンで画面を開き、1 キーとボタンで使える。画面内に収まる', () => {
+      placeInRoom(0);
+      const p = pos();
+      g().player.bag = [];
+      g().items = [{ kind: 'lightDrop', x: p.x + 1, y: p.y }];
+      g().player.lantern = 20;
+      app.render();
+      const turn = g().turn;
+      key('ArrowRight');
+      assert.equal(g().turn, turn + 1);
+      assert.deepEqual(g().player.bag.map((i) => i.kind), ['lightDrop']);
+      assert.includes($('messages').textContent, 'ひかりの雫を拾った');
+      assert.includes($('btn-bag').textContent, '1/6');
+      g().player.bag.push({ kind: 'sunBerry' }, { kind: 'starSand' }, { kind: 'lightDrop' }, { kind: 'sunBerry' }, { kind: 'starSand' });
+      key('i');
+      assert.equal(app.screen, 'inventory');
+      assert.ok(shown($('screen-inventory')));
+      assert.equal($('inv-title').textContent, '持ち物 6/6');
+      const btns = [...doc.querySelectorAll('#inv-list li:not([hidden]) button')];
+      assert.equal(btns.length, 6);
+      for (const b of btns) assert.ok(inViewport(b), `アイテムのボタンが画面内 ${JSON.stringify(b.getBoundingClientRect())}`);
+      const btnH = btns[0].getBoundingClientRect().height;
+      assert.ok(inViewport($('btn-inv-close')));
+      assert.equal(g().turn, turn + 1, '開くだけではターンを使わない');
+      key('1');
+      assert.equal(app.screen, 'playing');
+      assert.equal(g().turn, turn + 2);
+      assert.ok(g().player.lantern >= 79, `ともしび ${g().player.lantern}`);
+      click('#btn-bag');
+      assert.equal(app.screen, 'inventory');
+      btns[2].click();
+      assert.equal(app.screen, 'playing', 'ボタンで使える');
+      assert.equal(g().player.bag.length, 4);
+      key('i');
+      key('Escape');
+      assert.equal(app.screen, 'playing', 'Esc で閉じる');
+      assert.ok(fits());
+      note(`${label}：持ち物のボタンの高さ ${Math.round(btnH)}px（6件）`);
+    });
+
+    test('ST-43 F-31 ページを開き直すと［つづきから］が出て、同じ続き（位置・HP・ともしび・持ち物・ターン）から遊べる', async () => {
+      placeInRoom(0);
+      key('ArrowLeft');
+      key(' ');
+      const snap = JSON.stringify([g().seed, g().floor, g().turn, pos(), g().player.hp, g().player.lantern, g().player.bag.map((i) => i.kind)]);
+      await reload();
+      assert.equal(app.screen, 'title');
+      assert.ok(shown($('btn-continue')), '［つづきから］が出る');
+      assert.ok(inViewport($('btn-continue')));
+      assert.includes($('continue-info').textContent, 'ほのか');
+      click('#btn-continue');
+      assert.equal(app.screen, 'playing');
+      assert.equal(JSON.stringify([g().seed, g().floor, g().turn, pos(), g().player.hp, g().player.lantern, g().player.bag.map((i) => i.kind)]), snap);
+      assert.includes(lastMsg(), 'つづきから');
+      note(`${label}：つづきから ${$('continue-info').textContent}`);
+    });
+
+    test('ST-44 F-30 音の設定（切）は、ページを開き直しても残る', async () => {
+      if (app.audio.enabled) key('m');
+      assert.equal(app.audio.enabled, false);
+      await reload();
+      assert.equal(app.audio.enabled, false, '開き直しても切');
+      assert.equal($('btn-sound-title').textContent, '音：切');
+      key('m');
+      assert.equal(app.audio.enabled, true);
+      await reload();
+      assert.equal(app.audio.enabled, true, '入も残る');
+    });
+
+    test('ST-45 F-33 F-36 キャラ選択：2人のカードが画面内に収まり、モッコは鍵（？？？と解放の条件）。地下7階に着くと選べるようになる', async () => {
+      click('#btn-start');
+      assert.equal(app.screen, 'select');
+      for (const id of ['char-card-1', 'char-card-2', 'btn-go', 'btn-back']) assert.ok(inViewport($(id)), `${id} が画面内 ${JSON.stringify($(id).getBoundingClientRect())}`);
+      assert.ok(fits(), 'はみ出さない');
+      assert.includes($('char-card-2').textContent, '？？？');
+      assert.includes($('char-card-2').textContent, '地下7階');
+      assert.equal(doc.querySelectorAll('#char-card-2 canvas').length, 1, '暗い絵');
+      click('#char-card-2');
+      assert.equal($('btn-go').disabled, true);
+      click('#char-card-1');
+      click('#btn-go');
+      assert.equal(app.screen, 'playing');
+      // 地下6階の階段から降りて、地下7階に着く
+      g().floor = 6;
+      g().monsters = [];
+      g().player.x = g().map.stairs.x;
+      g().player.y = g().map.stairs.y;
+      click('#btn-descend');
+      assert.equal(g().floor, 7);
+      assert.includes($('messages').textContent, '「モッコ」が仲間になった');
+      g().player.hp = 0;
+      key(' ');
+      assert.equal(app.screen, 'gameover');
+      assert.ok(shown($('go-unlock')));
+      assert.ok(inViewport($('btn-choose')), '［キャラを選ぶ］が画面内');
+      click('#btn-choose');
+      assert.equal(app.screen, 'select');
+      assert.includes($('char-card-2').textContent, 'モッコ');
+      assert.includes($('char-card-2').textContent, 'あたらしい仲間');
+      key('ArrowRight');
+      key('Enter');
+      assert.equal(app.screen, 'playing');
+      assert.equal(g().charId, 'mokko');
+      assert.equal($('hud-hp').textContent, 'HP 40/40');
+      assert.equal($('hud-lantern').textContent, '灯 130');
+      assert.includes($('btn-bag').textContent, '0/9');
+      assert.ok(fits());
+    });
+
+    test('ST-49 F-39 N-10 モッコの持ち物 9 枠：画面に収まらないときは持ち物の画面の中だけがスクロールし、どのアイテムも［閉じる］も押せる。9 キーで9番目を使える', () => {
+      assert.equal(g().charId, 'mokko');
+      g().player.bag = ['lightDrop', 'sunBerry', 'starSand', 'lightDrop', 'sunBerry', 'starSand', 'lightDrop', 'sunBerry', 'starSand'].map((kind) => ({ kind }));
+      g().player.lantern = 50;
+      key('i');
+      assert.equal($('inv-title').textContent, '持ち物 9/9');
+      const panel = doc.querySelector('.inventory-panel');
+      const btns = [...doc.querySelectorAll('#inv-list li:not([hidden]) button')];
+      assert.equal(btns.length, 9);
+      for (const b of [...btns, $('btn-inv-close')]) {
+        b.scrollIntoView({ block: 'nearest' });
+        assert.ok(inViewport(b), `スクロールすれば画面内 ${JSON.stringify(b.getBoundingClientRect())}`);
+      }
+      assert.ok(fits(), 'ページ全体ははみ出さない');
+      const [sh, ch] = [panel.scrollHeight, panel.clientHeight];
+      const scrolls = sh > ch;
+      key('9');
+      assert.equal(app.screen, 'playing');
+      assert.equal(g().player.bag.length, 8);
+      assert.equal(g().player.bag.filter((i) => i.kind === 'starSand').length, 2, '9番目（星見の砂）を使った');
+      note(`${label}：持ち物 9 件の画面 ${scrolls ? `中だけスクロール（中身 ${sh}px ／ 枠 ${ch}px）` : 'スクロールなしで収まる'}`);
+    });
+
+    test('ST-46 F-41 No.24 押しっぱなしで歩いていても、見えている敵が隣に来たら止まる（敵は攻撃しない設定）', async () => {
+      placeInRoom(0);
+      const p = pos();
+      const r = g().map.rooms[0];
+      // 主人公の右に、攻撃しない苔がめ（休みの回）を置く。右へ押しっぱなしにする
+      const tx = Math.min(r.x + r.w - 1, p.x + 3);
+      if (tx - p.x < 2) { note(`${label}：ST-46 は部屋が狭く行わなかった`); return; }
+      g().monsters = [{ id: 501, kind: 'mossTurtle', name: '苔がめ', x: tx, y: p.y, hp: 99, maxHp: 99, atk: 0, def: 0, floor: 1, rest: true }];
+      updateVisibility(g());
+      app.render();
+      const turn = g().turn;
+      keyDown('ArrowRight');
+      await sleep(REPEAT_DELAY_MS + REPEAT_INTERVAL_MS * 12);
+      keyUp('ArrowRight');
+      const m = g().monsters[0];
+      const gap = Math.abs(m.x - g().player.x) + Math.abs(m.y - g().player.y);
+      assert.ok(gap >= 1, '敵にぶつかって攻撃するまで進まない');
+      assert.ok(g().turn - turn <= 3, `止まった（${g().turn - turn} ターン）`);
+      note(`${label}：押しっぱなし ${g().turn - turn} ターンで停止、敵との距離 ${gap}`);
+    });
+
+    test('ST-47 F-42 No.23 キーやタップの処理の中で音の解除が呼ばれ、AudioContext が作られる', () => {
+      const before = app.audio.unlockCalls;
+      key(' ');
+      click('[data-cmd="wait"]');
+      assert.ok(app.audio.unlockCalls > before, `解除の呼び出し ${before} → ${app.audio.unlockCalls}`);
+      const ctx = app.audio.context;
+      note(`${label}：AudioContext ${ctx ? `あり（state=${ctx.state}）` : 'なし'}、解除の呼び出し ${app.audio.unlockCalls} 回`);
+      assert.ok(ctx, 'AudioContext を作れた');
+    });
+
+    test('ST-48 F-43 No.6 ?debug=1 を付けずに開くと window.__dotLabyrinth はない（最後に行う）', async () => {
+      await load('');
+      assert.equal(typeof frame.contentWindow.__dotLabyrinth, 'undefined');
+      assert.ok(frame.contentDocument.getElementById('screen-title'), 'ゲームの画面は開いている');
     });
   });
 
