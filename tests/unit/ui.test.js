@@ -1,7 +1,7 @@
 import { describe, test, assert } from '../lib/runner.js';
 import { keyToCommand, commandToAction } from '../../src/js/ui/input.js';
 import {
-  SPRITES, validateSprite, createSpriteCanvas, SPRITE_SIZE, CHAR_SIZE, CHARACTER_SPRITES, spriteSize, spriteToSvg, faviconHref,
+  SPRITES, validateSprite, createSpriteCanvas, SPRITE_SIZE, CHAR_SIZE, CHARACTER_SPRITES, ITEM_SPRITES, spriteSize, spriteToSvg, faviconHref,
 } from '../../src/js/ui/sprites.js';
 import { computeCamera, createRenderer, VIEW_COLS, VIEW_ROWS, TILE_PX, spriteScale } from '../../src/js/ui/render.js';
 import { formatFloor, hpColor, createHud, formatLevel, formatExp, formatRest, messageLines, VISIBLE_MESSAGES } from '../../src/js/ui/hud.js';
@@ -24,7 +24,7 @@ describe('ui', () => {
       ' ': 'wait', '.': 'wait', '>': 'descend', Enter: 'confirm',
     };
     for (const [k, v] of Object.entries(table)) assert.equal(keyToCommand(k), v, k);
-    for (const k of ['x', 'Escape', 'Tab', 'toString', '']) assert.equal(keyToCommand(k), null, k);
+    for (const k of ['x', 'Tab', 'toString', '']) assert.equal(keyToCommand(k), null, k);
   });
 
   test('UT-UI-02 操作名から Action への変換', () => {
@@ -38,12 +38,12 @@ describe('ui', () => {
     assert.equal(commandToAction('jump'), null);
   });
 
-  test('UT-UI-03 ドット絵データは7種類あり、キャラは 16×16・床と壁と階段は 8×8、色はパレットにあり8色以内', () => {
-    assert.deepEqual(Object.keys(SPRITES).sort(), ['floor', 'hero', 'lurkerCrab', 'mossTurtle', 'shadowRat', 'stairs', 'wall']);
+  test('UT-UI-03 ドット絵データは11種類（ポイント4 で2人目とアイテム3つを追加）あり、キャラとアイテムは 16×16・床と壁と階段は 8×8、色はパレットにあり8色以内', () => {
+    assert.deepEqual(Object.keys(SPRITES).sort(), ['floor', 'hero', 'lightDrop', 'lurkerCrab', 'mokko', 'mossTurtle', 'shadowRat', 'stairs', 'starSand', 'sunBerry', 'wall']);
     for (const [name, sp] of Object.entries(SPRITES)) {
       assert.deepEqual(validateSprite(sp), [], name);
       for (const c of Object.values(sp.palette)) assert.ok(/^#[0-9a-f]{6}$/i.test(c), `${name} ${c}`);
-      assert.equal(spriteSize(sp), CHARACTER_SPRITES.includes(name) ? CHAR_SIZE : SPRITE_SIZE, `${name} の大きさ`);
+      assert.equal(spriteSize(sp), CHARACTER_SPRITES.includes(name) || ITEM_SPRITES.includes(name) ? CHAR_SIZE : SPRITE_SIZE, `${name} の大きさ`);
       assert.ok(Object.keys(sp.palette).length <= 8, `${name} は8色以内`);
     }
     assert.ok(validateSprite({ palette: {}, rows: ['x'] }).length > 0, '壊れたデータを検出できる');
@@ -225,6 +225,8 @@ describe('ui', () => {
       assert.equal(document.getElementById('title-seed').textContent, 'シード 777');
       assert.equal(document.getElementById('title-art').children.length, TITLE_ART.length);
       app.handleCommand('confirm');
+      assert.equal(app.screen, 'select', 'ポイント4：タイトルの次はキャラ選択');
+      app.handleCommand('confirm');
       assert.equal(app.game.seed, 777, '表示したシードで始まる');
       assert.equal(app.nextSeed, null);
       assert.equal(document.getElementById('hud-level').textContent, 'Lv 1');
@@ -244,7 +246,7 @@ describe('ui', () => {
 
   // ---- ポイント3（詳細設計 4.4、5.4、7章、8章） ----
   test('UT-UI-17 キャラの絵は 16×16（CHARACTER_SPRITES）で、1マス16px に等倍、床などは2倍。検査は大きさと色数の誤りを見つける', () => {
-    assert.deepEqual([...CHARACTER_SPRITES], ['hero', 'shadowRat', 'lurkerCrab', 'mossTurtle']);
+    assert.deepEqual([...CHARACTER_SPRITES], ['hero', 'shadowRat', 'lurkerCrab', 'mossTurtle', 'mokko']);
     assert.equal(TILE_PX, 16);
     for (const n of CHARACTER_SPRITES) assert.equal(spriteScale(SPRITES[n]), 1, n);
     for (const n of ['floor', 'wall', 'stairs']) assert.equal(spriteScale(SPRITES[n]), 2, n);
@@ -312,7 +314,7 @@ describe('ui', () => {
     s.batchStart = s.messageTotal;
     for (const t of ['n1', 'n2', 'n3', 'n4', 'n5']) addMessage(s, t);
     hud.update(s);
-    assert.equal(q('r').textContent, '休 6');
+    assert.equal(q('r').textContent, '休 5', 'ポイント4：30×0.18');
     assert.equal(q('r').classList.contains('empty'), false);
     const lis = [...q('m').children];
     assert.deepEqual(lis.map((li) => li.textContent), ['n1', 'n2', 'n3', 'n4', 'n5'], '5件すべて出る');
@@ -399,9 +401,10 @@ describe('ui', () => {
       app.handleCommand('sound');
       assert.equal(app.audio.enabled, true);
       assert.equal(app.audio.available, false, 'AudioContext を作れない環境でも止まらない');
-      assert.equal(app.handleCommand('confirm'), false, 'タイトルから始める');
+      assert.equal(app.handleCommand('confirm'), false, 'タイトルからキャラ選択へ');
+      assert.equal(app.handleCommand('confirm'), false, 'キャラ選択から始める');
       assert.equal(app.screen, 'playing');
-      assert.equal($('hud-rest').textContent, '休 6');
+      assert.equal($('hud-rest').textContent, '休 5');
       // 何もない部屋に置き換えて、続けてよいか（true）・壁（false）・攻撃の演出を確かめる
       app.game = makeState(['#########', '#@.....r#', '#########'], { seed: 5 });
       resetRest(app.game);

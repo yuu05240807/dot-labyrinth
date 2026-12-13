@@ -3,8 +3,9 @@
 import { describe, test, assert } from '../lib/runner.js';
 import {
   REPEAT_DELAY_MS, REPEAT_INTERVAL_MS, REPEATABLE,
-  keyToCommand, commandToAction, createRepeater, bindInput,
+  keyToCommand, commandToAction, createRepeater, bindInput, UNLOCK_EVENTS, itemIndex,
 } from '../../src/js/ui/input.js';
+import { createAudio } from '../../src/js/ui/audio.js';
 
 /** 偽物のタイマー。advance(ms) で時刻を進め、期限の来た関数を時刻の順に呼ぶ */
 function fakeTimers() {
@@ -117,7 +118,7 @@ describe('input', () => {
       Enter: 'confirm',
     };
     for (const [k, v] of Object.entries(table)) assert.equal(keyToCommand(k), v, `キー ${JSON.stringify(k)}`);
-    for (const k of ['x', 'Escape', 'Tab', 'toString', 'constructor', '']) assert.equal(keyToCommand(k), null, `キー ${JSON.stringify(k)}`);
+    for (const k of ['x', 'Tab', 'toString', 'constructor', '', '0']) assert.equal(keyToCommand(k), null, `キー ${JSON.stringify(k)}`);
     assert.deepEqual(commandToAction('up'), { type: 'move', dx: 0, dy: -1 });
     assert.deepEqual(commandToAction('down'), { type: 'move', dx: 0, dy: 1 });
     assert.deepEqual(commandToAction('left'), { type: 'move', dx: -1, dy: 0 });
@@ -399,5 +400,129 @@ describe('input', () => {
     assert.equal(rec.calls.length, 2);
     target.dispatchEvent(keyEvent('keyup', 'ArrowUp'));
     assert.equal(timers.count(), 0, 'win の clearTimeout で消された');
+  });
+});
+
+// ---- ポイント4：新しいキー、持ち物の番号、音の解除（指摘 No.23、F-42。詳細設計 8章・10章） ----
+
+/** ユーザーの操作（user activation）のときだけ resume が効く、偽物の AudioContext（Chrome・Safari の自動再生の制限のまね） */
+function strictContext(gate) {
+  const ctx = {
+    state: 'suspended',
+    sampleRate: 8000,
+    currentTime: 0,
+    destination: { connect() {} },
+    resumeCalls: [],
+    primed: 0,
+    resume() {
+      ctx.resumeCalls.push(gate.current);
+      if (gate.activation) ctx.state = 'running';
+      return Promise.resolve();
+    },
+    createGain() { return { gain: { value: 1 }, connect() {} }; },
+    createBuffer() { return { getChannelData: () => new Float32Array(1) }; },
+    createBufferSource() { return { connect() {}, start() { ctx.primed++; } }; },
+  };
+  return ctx;
+}
+
+/** EventTarget を使った偽物の window と、ボタン1つの root。dispatch は「今どのイベントの処理中か」を gate に入れる */
+function unlockSetup(cmd = 'confirm') {
+  const timers = fakeTimers();
+  const target = new EventTarget();
+  const win = {
+    addEventListener: (...a) => target.addEventListener(...a),
+    setTimeout: timers.setTimeout,
+    clearTimeout: timers.clearTimeout,
+  };
+  const root = document.createElement('div');
+  const button = document.createElement('button');
+  button.dataset.cmd = cmd;
+  root.appendChild(button);
+  const gate = { current: null, activation: false };
+  const ctx = strictContext(gate);
+  const audio = createAudio({ factory: () => ctx });
+  const unlockedIn = [];
+  const order = [];
+  const onCommand = (c) => {
+    order.push(`command:${c}:${audio.unlockCalls}`);
+    return false;
+  };
+  bindInput(win, root, onCommand, timers, () => {
+    unlockedIn.push(gate.current);
+    audio.unlock();
+  });
+  // ボタンのイベントは本物の DOM のように、window の捕捉 → ボタン の順に届ける
+  function fire(type, init = {}, onButton = true) {
+    const activationTypes = ['pointerup', 'touchend', 'click', 'keydown'];
+    gate.current = type;
+    gate.activation = activationTypes.includes(type);
+    const Ctor = type.startsWith('key') ? KeyboardEvent : (type.startsWith('pointer') ? PointerEvent : (type === 'touchend' ? Event : MouseEvent));
+    const e = new Ctor(type, { bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(e);
+    if (onButton) button.dispatchEvent(new Ctor(type, { bubbles: false, cancelable: true, ...init }));
+    gate.current = null;
+    gate.activation = false;
+  }
+  return { win, target, root, button, gate, ctx, audio, unlockedIn, order, fire, timers };
+}
+
+describe('input（ポイント4）', () => {
+  test('UT-INP-23 新しいキー：I＝持ち物、Q＝特技、Escape＝閉じる、1〜9＝持ち物の番号。itemIndex', () => {
+    const table = { i: 'inventory', I: 'inventory', q: 'skill', Q: 'skill', Escape: 'cancel', 1: 'item1', 5: 'item5', 9: 'item9' };
+    for (const [k, v] of Object.entries(table)) assert.equal(keyToCommand(k), v, k);
+    assert.equal(keyToCommand('0'), null);
+    assert.deepEqual(['item1', 'item9', 'item0', 'item10', 'skill', null].map(itemIndex), [0, 8, -1, -1, -1, -1]);
+    assert.deepEqual(commandToAction('skill'), { type: 'skill' });
+    assert.equal(commandToAction('inventory'), null, '持ち物を開くのは行動ではない（ターンを使わない）');
+    assert.equal(commandToAction('item1'), null, '持ち物を使うのは app が持ち物の画面で行う');
+  });
+
+  test('UT-INP-24 UNLOCK_EVENTS は pointerdown・pointerup・touchend・click・keydown', () => {
+    assert.deepEqual(UNLOCK_EVENTS, ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']);
+  });
+
+  test('UT-INP-25 各イベント（pointerdown・pointerup・touchend・click・keydown）の処理の中で解除が呼ばれる', () => {
+    for (const type of UNLOCK_EVENTS) {
+      const s = unlockSetup();
+      s.fire(type, type === 'keydown' ? { key: 'x' } : {}, false);
+      assert.deepEqual(s.unlockedIn, [type], `${type} の処理の中で1回`);
+    }
+  });
+
+  test('UT-INP-26 タップ（pointerdown → pointerup → touchend → click）：pointerdown では動かせなくても、指を離したときに running になる', () => {
+    const s = unlockSetup();
+    s.fire('pointerdown', { pointerType: 'touch', button: 0 });
+    assert.equal(s.ctx.state, 'suspended', 'タッチの pointerdown はユーザーの操作にならない');
+    assert.ok(s.order[0].startsWith('command:confirm:1'), 'ボタンの処理より先に解除が呼ばれている');
+    s.fire('pointerup', { pointerType: 'touch', button: 0 });
+    assert.equal(s.ctx.state, 'running', '最初のタップの指を離したところで running');
+    s.fire('touchend');
+    s.fire('click');
+    assert.deepEqual(s.unlockedIn, ['pointerdown', 'pointerup', 'touchend', 'click']);
+    assert.deepEqual(s.ctx.resumeCalls, ['pointerdown', 'pointerup'], 'running になったら resume しない');
+    assert.equal(s.order.length, 1, 'ボタンのコマンドは1回だけ（click は二重に処理しない）');
+  });
+
+  test('UT-INP-27 キー入力：最初の keydown の処理の中で running になる。iPhone 向けの無音の音を鳴らす', () => {
+    const s = unlockSetup();
+    s.fire('keydown', { key: 'Enter' }, false);
+    assert.equal(s.ctx.state, 'running');
+    assert.ok(s.ctx.primed >= 1, '無音の音を鳴らした');
+  });
+
+  test('UT-INP-28 click だけ（pointer のない環境）でも running になる', () => {
+    const s = unlockSetup();
+    s.fire('click');
+    assert.equal(s.ctx.state, 'running');
+    assert.deepEqual(s.order, ['command:confirm:1']);
+  });
+
+  test('UT-INP-29 onUnlock を渡さなければ、解除のリスナーは付けない（ポイント3 までと同じ）', () => {
+    const timers = fakeTimers();
+    const types = [];
+    const win = { addEventListener: (t) => types.push(t), setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout };
+    bindInput(win, document.createElement('div'), () => true, timers);
+    assert.deepEqual(types.sort(), ['blur', 'keydown', 'keyup']);
   });
 });

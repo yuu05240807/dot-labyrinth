@@ -100,13 +100,13 @@ describe('game', () => {
     assert.includes(s.messages[s.messages.length - 1], '地下2階に降りた');
   });
 
-  test('UT-GAM-08 待つとターンが進み、敵が行動する', () => {
+  test('UT-GAM-08 待つとターンが進み、敵が行動する（ポイント4：追ってくる敵は詰め寄って2歩進む）', () => {
     const s = makeState(['#########', '#@....r.#', '#########']);
     const before = s.monsters[0].x;
     const r = performAction(s, WAIT);
     assert.equal(r.acted, true);
     assert.equal(s.turn, 1);
-    assert.equal(s.monsters[0].x, before - 1);
+    assert.equal(s.monsters[0].x, before - 2);
   });
 
   test('UT-GAM-09 10ターンごとに HP が1回復し、最大値は超えない（休める量の範囲で）', () => {
@@ -315,7 +315,7 @@ describe('game', () => {
       if (rr.details.some((d) => d.type === 'restLimit')) { found++; assert.ok(rr.events.includes('restLimit')); }
     }
     assert.equal(found, 1);
-    assert.equal(t.player.hp, 16);
+    assert.equal(t.player.hp, 15);
   });
 
   test('UT-GAM-26 降りるとひと息：休める量が戻り、最大HPの1割戻ってメッセージで知らせる。満タンなら回復の文なし', () => {
@@ -327,7 +327,7 @@ describe('game', () => {
     const d = r.details.find((x) => x.type === 'descend');
     assert.deepEqual(d, { type: 'descend', floor: 2, healed: 3 });
     assert.equal(s.player.hp, 13);
-    assert.equal(s.restLeft, 6, '新しい階で休める量が戻る');
+    assert.equal(s.restLeft, 5, '新しい階で休める量が戻る（ポイント4：30×0.18）');
     assert.ok(s.messages.includes('地下2階に降りた。ひと息ついて HP が 3 戻った。'));
     const t = makeState(['#####', '#.@>#', '#####'], { seed: 55 });
     performAction(t, RIGHT);

@@ -51,13 +51,16 @@ function ready(opts) {
   const f = fakeContext(opts);
   const audio = createAudio({ factory: () => f.ctx });
   audio.unlock();
+  // ポイント4：解除のときに鳴らす無音の音（iPhone 向け）の記録は、ここで消しておく
+  f.log.buffers.length = 0;
+  f.log.sources.length = 0;
   return { audio, ...f };
 }
 
 describe('audio', () => {
-  test('UT-AUD-01 音の一覧は設計の10種類で、データの形が正しい', () => {
+  test('UT-AUD-01 音の一覧は設計の14種類（ポイント4 で pickup・useItem・skill・lantern を追加）で、データの形が正しい', () => {
     assert.deepEqual(Object.keys(SOUNDS).sort(),
-      ['bump', 'dead', 'descend', 'hit', 'hurt', 'kill', 'levelup', 'restLimit', 'start', 'wake']);
+      ['bump', 'dead', 'descend', 'hit', 'hurt', 'kill', 'lantern', 'levelup', 'pickup', 'restLimit', 'skill', 'start', 'useItem', 'wake']);
     for (const [name, tones] of Object.entries(SOUNDS)) {
       assert.ok(tones.length >= 1, name);
       for (const t of tones) {
@@ -66,7 +69,7 @@ describe('audio', () => {
         assert.ok(t.t >= 0 && t.d > 0 && t.v > 0 && t.v <= 0.3, `${name} の時刻・長さ・音量`);
       }
     }
-    assert.deepEqual(SOUND_PRIORITY, ['dead', 'levelup', 'kill', 'hurt', 'hit', 'wake', 'descend', 'restLimit', 'bump']);
+    assert.deepEqual(SOUND_PRIORITY, ['dead', 'levelup', 'kill', 'hurt', 'hit', 'wake', 'lantern', 'skill', 'useItem', 'pickup', 'descend', 'restLimit', 'bump']);
     assert.equal(MAX_SOUNDS_PER_ACTION, 3);
     assert.equal(MASTER_VOLUME, 0.5);
   });
@@ -239,3 +242,54 @@ describe('audio', () => {
 function near(a, b, eps = 1e-9) {
   return Math.abs(a - b) < eps;
 }
+
+describe('audio（ポイント4）', () => {
+  test('UT-AUD-13 unlock：suspended のあいだは呼ばれるたびに resume と無音の音。running になったら resume しない', () => {
+    const f = fakeContext({ state: 'suspended' });
+    f.ctx.resume = () => { f.log.resumed++; return Promise.resolve(); }; // まだ動かない
+    const audio = createAudio({ factory: () => f.ctx });
+    audio.unlock();
+    audio.unlock();
+    assert.equal(f.log.resumed, 2);
+    assert.equal(f.log.sources.length, 2, '無音の音を2回');
+    assert.equal(f.log.buffers[0].len, 1, '1サンプルの無音');
+    f.ctx.state = 'running';
+    audio.unlock();
+    assert.equal(f.log.resumed, 2, 'running なら resume しない');
+    assert.equal(f.log.sources.length, 2, 'running なら無音の音も鳴らさない');
+    assert.equal(audio.unlockCalls, 3);
+  });
+
+  test('UT-AUD-14 unlock：iPhone の interrupted（電話のあとなど）でも resume する。closed では呼ばない', () => {
+    const f = fakeContext({ state: 'running' });
+    const audio = createAudio({ factory: () => f.ctx });
+    audio.unlock();
+    f.ctx.state = 'interrupted';
+    audio.unlock();
+    assert.equal(f.log.resumed, 1);
+    f.ctx.state = 'closed';
+    f.ctx.resume = () => { throw new Error('closed'); };
+    audio.unlock();
+    assert.ok(audio.available, 'closed でも止まらない');
+  });
+
+  test('UT-AUD-15 無音の音を作れない環境でも、効果音は鳴らせる', () => {
+    const f = fakeContext({ state: 'running' });
+    const real = f.ctx.createBufferSource;
+    f.ctx.createBufferSource = () => { throw new Error('no'); };
+    const audio = createAudio({ factory: () => f.ctx });
+    audio.unlock();
+    f.ctx.createBufferSource = real;
+    assert.ok(audio.available);
+    assert.ok(audio.play('pickup'));
+  });
+
+  test('UT-AUD-16 soundsFor：拾う・使う・特技・ともしびの知らせの音', () => {
+    assert.deepEqual(soundsFor([{ type: 'pickup' }]), ['pickup']);
+    assert.deepEqual(soundsFor([{ type: 'useItem' }]), ['useItem']);
+    assert.deepEqual(soundsFor([{ type: 'skill' }]), ['skill']);
+    assert.deepEqual(soundsFor([{ type: 'lantern', level: 1 }]), ['lantern']);
+    assert.deepEqual(soundsFor([{ type: 'dark' }]), [], '暗闇の冷え（5ターンごと）は鳴らさない');
+    assert.deepEqual(soundsFor([{ type: 'pickup' }, { type: 'hurt' }]), ['hurt', 'pickup']);
+  });
+});

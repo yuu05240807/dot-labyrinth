@@ -12,3 +12,6 @@ import './rest.test.js';
 import './input.test.js';
 import './effects.test.js';
 import './audio.test.js';
+import './lantern.test.js';
+import './items.test.js';
+import './point04.test.js';
