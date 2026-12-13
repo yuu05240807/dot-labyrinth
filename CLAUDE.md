@@ -60,7 +60,8 @@ docs/pointXX/         01_要件定義、02_基本設計、03_詳細設計、04_�
 - 乱数はシード付きの自前の乱数生成器を使う。`Math.random` は使わない。
 - ドット絵はコード内のデータから Canvas に描く。画像ファイルは使わない。既存ゲームの絵やキャラクターは使わない。
 - テストは `tests/` に置く。ヘッドレスの Edge で実行し、結果を記録する。
-  - 例：`& "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=10000 --dump-dom "file:///C:/Users/akari/dev/roguelike/tests/index.html"`
+  - 例：`& "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --headless=new --mute-audio --disable-gpu --allow-file-access-from-files --virtual-time-budget=10000 --dump-dom "file:///C:/Users/akari/dev/roguelike/tests/index.html"`
+  - ヘッドレス Edge を起動するときは必ず `--mute-audio` を付ける。（テスト中の効果音がスピーカーから鳴ってユーザーの迷惑になったため。2026-12-13）
   - ES モジュールを file:// で読めない場合は、`python -m http.server` などのローカルサーバーを使う。どちらの方法で実行したかを記録する。
 - コミットは工程ごとに分ける。メッセージは日本語で「ポイントXX：工程名：内容」の形式にする（XX は2桁。例：ポイント02）。メッセージの最後に、空行をはさんで `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` を付ける。
 - PowerShell で git を使う前に PATH を再読み込みする：`$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')`
