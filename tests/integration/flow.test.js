@@ -174,10 +174,11 @@ describe('integration', () => {
       }
     };
     walk(coreDir);
-    // 2. game.js から import をたどる
+    // 2. game.js と save.js から import をたどる
     const traced = new Set();
     const outside = [];
-    const queue = [new URL('game.js', coreDir).href];
+    // ポイント4：save.js は game.js から読まれない（ui/storage.js が読む）ので、たどりの出発点に加える
+    const queue = [new URL('game.js', coreDir).href, new URL('save.js', coreDir).href];
     const importRe = /(?:import|export)\s+(?:[^'";]*?\sfrom\s+)?['"](\.{1,2}\/[^'"]+)['"]/g;
     while (queue.length > 0) {
       const href = queue.shift();

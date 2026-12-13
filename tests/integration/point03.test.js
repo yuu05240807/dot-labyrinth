@@ -82,17 +82,20 @@ function gameDom() {
 }
 
 describe('integration', () => {
-  test('IT-10 F-21・No.14：同じ階にとどまり続けても、HP は休める量までしか戻らず、経験値もレベルも増えない（5シード、3000ターン）', () => {
+  test('IT-10 F-21・No.14：同じ階にとどまり続けても、HP は休める量までしか戻らず、経験値もレベルも増えない。ともしびが尽きると HP が減っていく（5シード、3000ターン）', () => {
     const lines = [];
     for (const seed of [1, 2, 3, 4, 5]) {
+      // (a) ともしびを満たし続けても（ひかりの雫を無限に持っていても）、戻るのは休める量まで
       const g = createGame(seed);
       // 敵を倒し切った状態を作る（倒し切ったあとに粘っても強くならないことを見る）
       g.monsters = [];
+      g.items = [];
       g.player.hp = 5;
       const cap = restCapFor(g.player.maxHp);
       const exp0 = g.player.exp;
       let restLimit = 0;
       for (let i = 0; i < 3000; i++) {
+        g.player.lantern = g.player.lanternMax;
         const r = performAction(g, WAIT);
         if (r.events.includes('restLimit')) restLimit++;
       }
@@ -101,7 +104,19 @@ describe('integration', () => {
       assert.equal(g.player.level, 1);
       assert.equal(restLimit, 1, '使い切った知らせは1回');
       assert.equal(g.monsters.length, 0, '敵は新しく出てこない');
-      lines.push(`シード${seed}：HP 5→${g.player.hp}（休める量 ${cap}）`);
+      // (b) ふつうに待ち続けると、ともしびが尽き、暗闇の冷たさで倒れる（ポイント4）
+      const h = createGame(seed);
+      h.monsters = [];
+      h.items = [];
+      let darkAt = -1;
+      for (let i = 0; i < 3000 && h.status === 'playing'; i++) {
+        performAction(h, WAIT);
+        if (darkAt < 0 && h.player.lantern === 0) darkAt = h.turn;
+      }
+      assert.ok(darkAt > 0, 'ともしびが尽きた');
+      assert.equal(h.status, 'dead', '待ち続けると倒れる');
+      assert.equal(h.killer, '暗闇');
+      lines.push(`シード${seed}：HP 5→${g.player.hp}（休める量 ${cap}）、待ち続けると ${darkAt} ターンで灯が消え ${h.turn} ターンで倒れた`);
     }
     note(`IT-10：${lines.join('／')}`);
   });
@@ -169,6 +184,7 @@ describe('integration', () => {
     try {
       const app = createApp({ doc: document, win, fixedSeed: 9, newSeed: () => 1, audioFactory: () => null });
       app.handleCommand('confirm');
+      app.handleCommand('confirm'); // ポイント4：タイトル → キャラ選択 → 開始
       const g = app.game;
       // 隣に影ネズミ（HP1）、まわりに3匹。倒してレベルが上がり、3匹から攻撃される
       const { x, y } = g.player;
@@ -197,6 +213,9 @@ describe('integration', () => {
     const win = fakeWindow();
     try {
       const app = createApp({ doc: document, win, fixedSeed: 9, newSeed: () => 1, audioFactory: () => null });
+      win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      win.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+      assert.equal(app.screen, 'select', 'ポイント4：Enter でキャラ選択へ');
       win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       assert.equal(app.screen, 'playing');
       win.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
@@ -263,6 +282,7 @@ describe('integration', () => {
     try {
       const app = createApp({ doc: document, win, fixedSeed: 9, newSeed: () => 1, audioFactory: () => null });
       app.handleCommand('confirm');
+      app.handleCommand('confirm'); // ポイント4：タイトル → キャラ選択 → 開始
       app.handleCommand('sound');
       const g = app.game;
       g.restLeft = 0;

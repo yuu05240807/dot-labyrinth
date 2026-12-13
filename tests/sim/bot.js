@@ -20,10 +20,11 @@ export const STRATEGIES = Object.freeze({
   // 調べる用（詳細設計 2.6 の S5c の分析）。judgeP4 の判定には使わない
   S5d: 'S1 ＋ S5 の決まりで、待つ代わりに特技だけを使う（特技がなければ S1 のまま）',
   S5e: 'S1 ＋ S5 の決まりで、待つ代わりにひかりの雫だけを使う（雫がなければ S1 のまま）',
+  S7c: 'S1 ＋ S7 の決まり（奇数）で、待つ代わりに特技かアイテムを使う（S5c の対照）',
 });
 
 /** 遊び方の土台（S5 以降は S1 か S2 に「待つ決まり」を加えたもの） */
-export const BASE_OF = Object.freeze({ S5: 'S1', S6: 'S2', S5b: 'S1', S6b: 'S2', S7: 'S1', S5c: 'S1', S6c: 'S2', S5d: 'S1', S5e: 'S1' });
+export const BASE_OF = Object.freeze({ S5: 'S1', S6: 'S2', S5b: 'S1', S6b: 'S2', S7: 'S1', S5c: 'S1', S6c: 'S2', S5d: 'S1', S5e: 'S1', S7c: 'S1' });
 /** 1回の接近（同じ敵）で、待つ決まりを使う最大回数（レビューの定義） */
 export const PARITY_MAX_PER_ENEMY = 3;
 
@@ -192,7 +193,7 @@ export function parityAction(state, strategy, mem) {
   const allKinds = strategy === 'S5b' || strategy === 'S6b';
   if (!allKinds && best.kind !== 'shadowRat') return null;
   if (allKinds && best.kind === 'lurkerCrab' && !best.awake) return null;
-  const odd = strategy === 'S7';
+  const odd = strategy === 'S7' || strategy === 'S7c';
   const ok = odd ? (bestD >= 5 && bestD <= 7 && bestD % 2 === 1) : (bestD >= 4 && bestD <= 8 && bestD % 2 === 0);
   if (!ok) return null;
   mem.parity = mem.parity || {};
@@ -211,7 +212,7 @@ export function parityAction(state, strategy, mem) {
 export function inPlaceAction(state, strategy) {
   if (strategy === 'S5d') return state.player.skillLeft > 0 ? { type: 'skill' } : null; // 調べる用：特技だけ
   if (strategy === 'S5e') { const i = bagIndex(state, 'lightDrop'); return i >= 0 ? { type: 'useItem', index: i } : null; } // 調べる用：雫だけ
-  if (strategy !== 'S5c' && strategy !== 'S6c') return WAIT;
+  if (strategy !== 'S5c' && strategy !== 'S6c' && strategy !== 'S7c') return WAIT;
   const p = state.player;
   if (p.skillLeft > 0) return { type: 'skill' };
   for (const kind of ['starSand', 'lightDrop']) {
