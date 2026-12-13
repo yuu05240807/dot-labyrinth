@@ -1,6 +1,7 @@
-// Canvas への描画（ポイント1 詳細設計 8.2、ポイント2 詳細設計 7.2、ポイント3 詳細設計 5.4）
+// Canvas への描画（ポイント1 詳細設計 8.2、ポイント2 詳細設計 7.2、ポイント3 詳細設計 5.4、ポイント4 詳細設計 12章）
 import { TILE_WALL, TILE_STAIRS } from '../core/constants.js';
-import { SPRITES, spriteSize, createSpriteCanvas } from './sprites.js';
+import { SPRITES, ITEM_SPRITES, spriteSize, createSpriteCanvas } from './sprites.js';
+import { getCharacter, CHARACTER_ORDER, CHARACTERS } from '../core/characters.js';
 
 export const VIEW_COLS = 15;
 export const VIEW_ROWS = 11;
@@ -55,7 +56,13 @@ export function createRenderer(canvas) {
     img[name] = createSpriteCanvas(doc, SPRITES[name], spriteScale(SPRITES[name]));
     dark[name] = createSpriteCanvas(doc, SPRITES[name], spriteScale(SPRITES[name]), DARK_ALPHA);
   }
-  for (const name of ['hero', ...MONSTER_SPRITES]) img[name] = createSpriteCanvas(doc, SPRITES[name], spriteScale(SPRITES[name]));
+  const charSprites = CHARACTER_ORDER.map((id) => CHARACTERS[id].sprite);
+  for (const name of [...charSprites, ...MONSTER_SPRITES]) img[name] = createSpriteCanvas(doc, SPRITES[name], spriteScale(SPRITES[name]));
+  // アイテム（ポイント4）。見たことがあるが今は見えていない場所のアイテムは暗く描く
+  for (const name of ITEM_SPRITES) {
+    img[name] = createSpriteCanvas(doc, SPRITES[name], spriteScale(SPRITES[name]));
+    dark[name] = createSpriteCanvas(doc, SPRITES[name], spriteScale(SPRITES[name]), DARK_ALPHA);
+  }
 
   function tileName(tile) {
     if (tile === TILE_WALL) return 'wall';
@@ -107,6 +114,12 @@ export function createRenderer(canvas) {
         else if (explored[i]) ctx.drawImage(dark[name], vx * TILE_PX, vy * TILE_PX);
       }
     }
+    for (const it of state.items || []) {
+      if (!inView(it.x, it.y)) continue;
+      const i = it.y * map.width + it.x;
+      const sprite = visible[i] ? img[it.kind] : (explored[i] ? dark[it.kind] : null);
+      if (sprite) ctx.drawImage(sprite, px(it.x), py(it.y));
+    }
     if (fx) {
       for (const f of fx.flashes) {
         if (!inView(f.x, f.y)) continue;
@@ -137,7 +150,8 @@ export function createRenderer(canvas) {
       ctx.drawImage(img[m.kind] || img.shadowRat, Math.round(px(m.x) + o.dx), Math.round(py(m.y) + o.dy));
     }
     const po = offsets[player.id || 0] || { dx: 0, dy: 0 };
-    ctx.drawImage(img.hero, Math.round(px(player.x) + po.dx), Math.round(py(player.y) + po.dy));
+    const heroImg = img[getCharacter(state.charId).sprite] || img.hero;
+    ctx.drawImage(heroImg, Math.round(px(player.x) + po.dx), Math.round(py(player.y) + po.dy));
     if (fx) {
       for (const n of fx.numbers) {
         if (!inView(n.x, n.y)) continue;

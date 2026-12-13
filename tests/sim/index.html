@@ -8,36 +8,47 @@
 <body>
 <h1>ドット迷宮 自動プレイ（釣り合いの確認）</h1>
 <!--
-  使い方：sim/index.html?s=S1,S2,S3,S4&from=1&to=200
+  使い方：sim/index.html?s=S1,S2,S3,S4,S5,S6&from=1&to=200
+    char=mokko         2人目で遊ぶ（省略すると1人目）
+    rules={"closeIn":false}  釣り合いの決まりの上書き（詳細設計 2.6 の調整の経過を測るため。JSON）
+    patch={"hpPerLevel":7}   キャラの数値の上書き（2人目の調整用。JSON）
   --virtual-time-budget を付けずに開く（処理はすべて同期で行い、load の前に結果を書き終える）。
-  出力：遊び方ごとの集計（SIM 行）と、目標の判定（GOAL 行）。全部の遊び方を指定したときだけ GOAL 行を出す。
+  出力：遊び方ごとの集計（SIM 行）と、目標の判定（GOAL 行）。判定に要る遊び方がそろったものだけ GOAL 行を出す。
 -->
 <pre id="results">RUNNING</pre>
 <script type="module">
-  import { STRATEGIES, GOAL_FLOOR, playOne, summarize, judge } from './bot.js';
+  import { STRATEGIES, GOAL_FLOOR, playOne, summarize, judge, judgeP4 } from './bot.js';
   const params = new URLSearchParams(location.search);
   const list = (params.get('s') || 'S1,S2,S3,S4').split(',');
   const from = Number(params.get('from') || 1);
   const to = Number(params.get('to') || 200);
-  const lines = [];
+  const options = {};
+  if (params.get('char')) options.charId = params.get('char');
+  if (params.get('rules')) options.rules = JSON.parse(params.get('rules'));
+  if (params.get('patch')) options.charPatch = JSON.parse(params.get('patch'));
+  const lines = [`OPTIONS ${JSON.stringify(options)}`];
   const sums = {};
   const t0 = performance.now();
   for (const s of list) {
     const results = [];
-    for (let seed = from; seed <= to; seed++) results.push(playOne(seed, s));
+    for (let seed = from; seed <= to; seed++) results.push(playOne(seed, s, options));
     const sum = summarize(results);
     sums[s] = sum;
     const lv = Object.entries(sum.avgLevel).filter(([, v]) => v !== null).map(([f, v]) => `${f}F:${v.toFixed(1)}`).join(' ');
     lines.push(`SIM ${s}（${STRATEGIES[s]}） n=${sum.n} 5階到達=${sum.reach5} 6階到達=${sum.reach6} ${GOAL_FLOOR}階到達=${sum.reach10}`
-      + ` 倒れた=${sum.deaths} 時間切れ=${sum.timeouts} 平均ターン=${sum.avgTurns.toFixed(0)}`);
+      + ` 倒れた=${sum.deaths} 時間切れ=${sum.timeouts} 平均ターン=${sum.avgTurns.toFixed(0)} 待つ決まりの回数=${sum.parityUsed}`);
     lines.push(`SIM ${s} 倒れた階 ${JSON.stringify(sum.byFloor)} とどめ ${JSON.stringify(sum.byKiller)}`);
     lines.push(`SIM ${s} 着いたときの平均レベル ${lv}`);
+    lines.push(`SIM ${s} 到達 ${Object.entries(sum.reachAt).map(([f, c]) => `${f}F:${c}`).join(' ')} 灯が消えた回=${sum.wentDark} 暗闇がとどめ=${sum.darkKills} 灯が消えたまま倒れた=${sum.darkDeaths} 使ったアイテム=${sum.itemsUsed}`);
   }
   if (['S1', 'S2', 'S3', 'S4'].every((s) => sums[s])) {
     const j = judge(sums);
     for (const [k, v] of Object.entries(j)) {
       lines.push(`GOAL ${v.ok ? 'OK' : 'NG'} ${k} ${v.goal} :: ${v.value.toFixed(1)}${v.count ? `（${v.count}）` : ''}`);
     }
+  }
+  for (const [k, v] of Object.entries(judgeP4(sums))) {
+    lines.push(`GOAL ${v.ok ? 'OK' : 'NG'} ${k} ${v.goal} :: ${v.value.toFixed(1)}${v.count ? `（${v.count}）` : ''}`);
   }
   lines.push(`TIME ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   lines.push(`JSON ${JSON.stringify(sums)}`);

@@ -36,9 +36,23 @@ export const SOUNDS = Object.freeze({
     { wave: 'triangle', f: [300, 300], t: 0, d: 0.1, v: 0.14 },
     { wave: 'triangle', f: [240, 240], t: 0.12, d: 0.14, v: 0.14 },
   ],
+  // ポイント4：拾う、使う、特技、ともしびの知らせ
+  pickup: [
+    { wave: 'triangle', f: [880, 880], t: 0, d: 0.05, v: 0.14 },
+    { wave: 'triangle', f: [1320, 1320], t: 0.05, d: 0.07, v: 0.14 },
+  ],
+  useItem: [{ wave: 'sine', f: [440, 880], t: 0, d: 0.18, v: 0.2 }],
+  skill: [
+    { wave: 'triangle', f: [392, 392], t: 0, d: 0.06, v: 0.18 },
+    { wave: 'triangle', f: [587, 784], t: 0.06, d: 0.14, v: 0.18 },
+  ],
+  lantern: [
+    { wave: 'sine', f: [520, 390], t: 0, d: 0.16, v: 0.16 },
+    { wave: 'sine', f: [390, 260], t: 0.18, d: 0.2, v: 0.16 },
+  ],
 });
 
-export const SOUND_PRIORITY = Object.freeze(['dead', 'levelup', 'kill', 'hurt', 'hit', 'wake', 'descend', 'restLimit', 'bump']);
+export const SOUND_PRIORITY = Object.freeze(['dead', 'levelup', 'kill', 'hurt', 'hit', 'wake', 'lantern', 'skill', 'useItem', 'pickup', 'descend', 'restLimit', 'bump']);
 export const MAX_SOUNDS_PER_ACTION = 3;
 export const MASTER_VOLUME = 0.5;
 const NOISE_SECONDS = 0.2;
@@ -56,6 +70,10 @@ export function soundsFor(details) {
     else if (d.type === 'restLimit') names.add('restLimit');
     else if (d.type === 'blocked') names.add('bump');
     else if (d.type === 'dead') names.add('dead');
+    else if (d.type === 'pickup') names.add('pickup');
+    else if (d.type === 'useItem') names.add('useItem');
+    else if (d.type === 'skill') names.add('skill');
+    else if (d.type === 'lantern') names.add('lantern');
   }
   return SOUND_PRIORITY.filter((n) => names.has(n)).slice(0, MAX_SOUNDS_PER_ACTION);
 }
@@ -81,6 +99,7 @@ export function createAudio({ factory } = {}) {
   let master = null;
   let noise = null;
   let failed = false;
+  let primed = false;
   const audio = {
     enabled: true,
     lastPlayed: [],
@@ -90,8 +109,16 @@ export function createAudio({ factory } = {}) {
     get context() {
       return ctx;
     },
-    /** ユーザーの操作の中で呼ぶ。AudioContext を作り、止まっていれば動かす */
+    /** 解除を呼んだ回数（テスト用） */
+    unlockCalls: 0,
+    /**
+     * ユーザーの操作の中で呼ぶ（ポイント4 詳細設計 10.2、指摘 No.23）。AudioContext を作り、止まっていれば resume する。
+     * iPhone の Safari 向けに、作ったときと、まだ running でないあいだは呼ばれるたびに、無音の短い音（1サンプル）を鳴らす
+     * （ユーザーの操作の処理の中で鳴らすと、以後の音が出るようになる）。
+     * 'suspended' だけでなく 'interrupted'（iPhone で電話や別のアプリのあと）でも resume する。何度呼んでもよい。
+     */
     unlock() {
+      audio.unlockCalls += 1;
       if (failed) return;
       try {
         if (!ctx) {
@@ -104,9 +131,21 @@ export function createAudio({ factory } = {}) {
           master.gain.value = MASTER_VOLUME;
           master.connect(ctx.destination);
         }
-        if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+        if (ctx.state !== 'running' && ctx.state !== 'closed' && typeof ctx.resume === 'function') {
           const p = ctx.resume();
           if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+        if (!primed || ctx.state !== 'running') {
+          primed = true;
+          try {
+            const buf = ctx.createBuffer(1, 1, ctx.sampleRate || 44100);
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            src.connect(ctx.destination);
+            src.start(0);
+          } catch {
+            // 無音の音が鳴らせなくても、効果音は試す
+          }
         }
       } catch {
         failed = true;

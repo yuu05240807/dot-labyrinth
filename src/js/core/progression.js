@@ -1,8 +1,11 @@
-// 成長：経験値表、レベルごとの能力、経験値の加算とレベルアップ（ポイント2 詳細設計 2章）
+// 成長：経験値表、レベルごとの能力、経験値の加算とレベルアップ（ポイント2 詳細設計 2章、ポイント4 詳細設計 2.4）
 import {
   PLAYER_MAX_HP, PLAYER_ATK, PLAYER_DEF,
   HP_PER_LEVEL, ATK_PER_LEVEL, DEF_LEVEL_STEP, MAX_LEVEL, EXP_BASE,
 } from './constants.js';
+
+/** キャラを指定しないときの能力（1人目と同じ） */
+const BASE_CHAR = Object.freeze({ hpBase: PLAYER_MAX_HP, hpPerLevel: HP_PER_LEVEL, atkBase: PLAYER_ATK, defBase: PLAYER_DEF });
 
 /** レベル level になるのに必要な経験値の合計 */
 export function expForLevel(level) {
@@ -10,12 +13,12 @@ export function expForLevel(level) {
   return Math.floor((EXP_BASE * (level - 1) * (level + 2) * (level + 14)) / 32);
 }
 
-/** レベルごとの能力 */
-export function statsForLevel(level) {
+/** レベルごとの能力。char はキャラの表（characters.js）。省略すると1人目と同じ */
+export function statsForLevel(level, char = BASE_CHAR) {
   return {
-    maxHp: PLAYER_MAX_HP + HP_PER_LEVEL * (level - 1),
-    atk: PLAYER_ATK + ATK_PER_LEVEL * (level - 1),
-    def: PLAYER_DEF + Math.floor((level - 1) / DEF_LEVEL_STEP),
+    maxHp: Math.floor(char.hpBase + char.hpPerLevel * (level - 1)),
+    atk: char.atkBase + ATK_PER_LEVEL * (level - 1),
+    def: char.defBase + Math.floor((level - 1) / DEF_LEVEL_STEP),
   };
 }
 
@@ -40,9 +43,9 @@ export function levelProgress(player) {
   return Math.max(0, Math.min(1, (player.exp - lo) / (hi - lo)));
 }
 
-/** レベル1の主人公の能力 */
-export function createPlayerStats() {
-  const s = statsForLevel(1);
+/** レベル1の能力 */
+export function createPlayerStats(char = BASE_CHAR) {
+  const s = statsForLevel(1, char);
   return { level: 1, exp: 0, hp: s.maxHp, maxHp: s.maxHp, atk: s.atk, def: s.def };
 }
 
@@ -50,14 +53,14 @@ export function createPlayerStats() {
  * 経験値を加え、レベルが上がれば能力を上げる（増えた分を足す）。
  * @returns {{level:number, maxHp:number, atk:number, def:number}[]} 上がったレベルごとの増加分
  */
-export function gainExp(player, amount) {
+export function gainExp(player, amount, char = BASE_CHAR) {
   if (!(amount > 0)) return [];
   player.exp += amount;
   const newLevel = levelForExp(player.exp);
   const ups = [];
   for (let level = player.level + 1; level <= newLevel; level++) {
-    const before = statsForLevel(level - 1);
-    const after = statsForLevel(level);
+    const before = statsForLevel(level - 1, char);
+    const after = statsForLevel(level, char);
     const up = {
       level,
       maxHp: after.maxHp - before.maxHp,

@@ -20,6 +20,10 @@ export function createRng(seed) {
     chance(p) {
       return rng.next() < p;
     },
+    /** 内部の状態（ポイント4：中断データに保存する。createRng(状態) で同じ続きを作れる） */
+    getState() {
+      return state;
+    },
     pick(array) {
       return array[rng.int(0, array.length - 1)];
     },

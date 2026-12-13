@@ -16,20 +16,41 @@
       <h1 class="logo">ドット迷宮</h1>
       <p class="tagline">降りるたびに形が変わる地下迷宮へ</p>
       <div id="title-art" class="title-art" aria-hidden="true"></div>
-      <button id="btn-start" class="btn-primary" type="button" data-cmd="confirm">はじめる</button>
+      <button id="btn-continue" class="btn-primary" type="button" data-cmd="continue" hidden>つづきから</button>
+      <p id="continue-info" class="continue-info" hidden></p>
+      <button id="btn-start" class="btn-primary" type="button" data-cmd="newgame">はじめる</button>
       <p id="title-seed" class="title-seed">シード —</p>
-      <button id="btn-sound-title" class="btn-sound btn-sound-title" type="button" data-cmd="sound" aria-pressed="true">音：入</button>
+      <div class="title-row">
+        <button id="btn-sound-title" class="btn-sound btn-sound-title" type="button" data-cmd="sound" aria-pressed="true">音：入</button>
+        <button id="btn-reset" class="btn-sound btn-reset" type="button" data-cmd="reset">記録を消す</button>
+      </div>
+      <p id="save-note" class="save-note">記録と遊んでいる途中のゲームは、この端末のブラウザに保存されます</p>
       <div class="howto">
         <h2>あそびかた</h2>
         <ul>
           <li>矢印キー・WASD・画面の ▲▼◀▶ で移動。押し続けると続けて歩く。敵に向かって進むと攻撃</li>
-          <li>Space・［待つ］でその場で1ターン待つ。待っていると、寄ってきた敵に先に攻撃される</li>
-          <li>休んで戻せる HP は1つの階で限りがある（「休」の数。降りると戻る）</li>
-          <li>階段の上で Enter・［降りる］で下の階へ。降りるとひと息ついて HP が少し戻る</li>
-          <li>敵を倒すと経験値。たまるとレベルが上がって強くなる</li>
-          <li>HP が 0 になると冒険はおしまい。M キーで音の入・切</li>
+          <li>Space・［待つ］でその場で1ターン待つ。立ち止まると、追ってくる敵が一気に詰め寄り、寄ってきた敵に先に攻撃される</li>
+          <li>ランタンの「灯」（ともしび）は少しずつ減り、待つとさらに減る。灯が消えると暗くて見えず、体も冷える。「ひかりの雫」を拾って注ごう</li>
+          <li>I・［持ち物］で持ち物を開き、数字キーか［使う］で使う。Q・［特技］でキャラの特技（1つの階で1回）</li>
+          <li>休んで戻せる HP は1つの階で限りがある（「休」の数。灯がないと休めない）。降りるとひと息ついて HP が少し戻る</li>
+          <li>階段の上で Enter・［降りる］で下の階へ。敵を倒すと経験値。HP が 0 になると冒険はおしまい。M キーで音の入・切</li>
         </ul>
       </div>
+    </section>
+
+    <!-- S-04 キャラ選択画面（ポイント4） -->
+    <section id="screen-select" class="screen" hidden>
+      <h2 class="select-title">だれと潜る？</h2>
+      <div id="char-list" class="char-list">
+        <button type="button" class="char-card" data-cmd="char1" id="char-card-1"></button>
+        <button type="button" class="char-card" data-cmd="char2" id="char-card-2"></button>
+      </div>
+      <p id="select-warn" class="select-warn" hidden>新しく始めると、中断していたゲームは消えます</p>
+      <div class="select-buttons">
+        <button id="btn-back" class="btn-sound btn-back" type="button" data-cmd="cancel">もどる</button>
+        <button id="btn-go" class="btn-primary" type="button" data-cmd="confirm">この子で始める</button>
+      </div>
+      <p class="select-help">←→・▲▼で選ぶ、Enter で始める、Esc でもどる</p>
     </section>
 
     <!-- S-02 ゲーム画面 -->
@@ -39,7 +60,7 @@
           <div class="hud-row">
             <span id="hud-floor" class="hud-floor">地下1階</span>
             <span id="hud-hp" class="hud-hp">HP 30/30</span>
-            <span id="hud-rest" class="hud-rest" title="この階で休んで戻せる HP">休 6</span>
+            <span id="hud-rest" class="hud-rest" title="この階で休んで戻せる HP">休 5</span>
             <div class="hpbar"><div id="hud-hpbar"></div></div>
           </div>
           <div class="hud-row">
@@ -47,6 +68,11 @@
             <span id="hud-exp" class="hud-exp">EXP 0（あと 10）</span>
             <div class="expbar"><div id="hud-expbar"></div></div>
             <button id="btn-sound-game" class="btn-sound" type="button" data-cmd="sound" aria-pressed="true">♪入</button>
+          </div>
+          <div class="hud-row">
+            <span id="hud-lantern" class="hud-lantern" title="ランタンの灯（ともしび）">灯 100</span>
+            <div class="lanternbar"><div id="hud-lanternbar"></div></div>
+            <span id="hud-lantern-word" class="hud-lantern-word"></span>
           </div>
         </div>
         <div class="map-area">
@@ -63,7 +89,32 @@
             <button type="button" class="right" data-cmd="right" aria-label="右">▶</button>
             <button type="button" class="down" data-cmd="down" aria-label="下">▼</button>
           </div>
-          <button id="btn-descend" type="button" class="btn-descend" data-cmd="descend">降りる</button>
+          <div class="side-buttons">
+            <button id="btn-skill" type="button" class="btn-side btn-skill" data-cmd="skill">特技</button>
+            <button id="btn-bag" type="button" class="btn-side btn-bag" data-cmd="inventory">持ち物</button>
+            <button id="btn-descend" type="button" class="btn-side btn-descend" data-cmd="descend">降りる</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- S-05 持ち物（ポイント4）。開くだけではターンを使わない -->
+      <div id="screen-inventory" class="overlay" hidden>
+        <div class="overlay-panel inventory-panel">
+          <h2 id="inv-title">持ち物</h2>
+          <ol id="inv-list" class="inv-list">
+            <li hidden><button type="button" data-cmd="item1"></button></li>
+            <li hidden><button type="button" data-cmd="item2"></button></li>
+            <li hidden><button type="button" data-cmd="item3"></button></li>
+            <li hidden><button type="button" data-cmd="item4"></button></li>
+            <li hidden><button type="button" data-cmd="item5"></button></li>
+            <li hidden><button type="button" data-cmd="item6"></button></li>
+            <li hidden><button type="button" data-cmd="item7"></button></li>
+            <li hidden><button type="button" data-cmd="item8"></button></li>
+            <li hidden><button type="button" data-cmd="item9"></button></li>
+          </ol>
+          <p id="inv-empty" class="inv-empty">まだ何も持っていない</p>
+          <p class="inv-help">押すか数字キーで使う（1ターン使う）。I・Esc で閉じる</p>
+          <button id="btn-inv-close" class="btn-sound btn-back" type="button" data-cmd="cancel">閉じる</button>
         </div>
       </div>
 
@@ -72,13 +123,19 @@
         <div class="overlay-panel">
           <h2>あなたは倒れた</h2>
           <dl class="result">
+            <dt>キャラ</dt><dd id="go-char"></dd>
             <dt>到達した階</dt><dd id="go-floor"></dd>
             <dt>到達したレベル</dt><dd id="go-level"></dd>
             <dt>倒した敵</dt><dd id="go-kills"></dd>
             <dt>ターン数</dt><dd id="go-turns"></dd>
+            <dt>最高記録</dt><dd id="go-best"></dd>
             <dt>シード</dt><dd id="go-seed"></dd>
           </dl>
-          <button id="btn-retry" class="btn-primary" type="button" data-cmd="confirm">もう一度</button>
+          <p id="go-unlock" class="go-unlock" hidden></p>
+          <div class="go-buttons">
+            <button id="btn-retry" class="btn-primary" type="button" data-cmd="confirm">もう一度</button>
+            <button id="btn-choose" class="btn-sound btn-back" type="button" data-cmd="choose">キャラを選ぶ</button>
+          </div>
         </div>
       </div>
     </section>

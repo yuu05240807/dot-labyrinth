@@ -146,6 +146,136 @@ export const SPRITES = {
       '.oooo..oooo.....',
     ],
   },
+  // 2人目のキャラ「モッコ」：「器が大きい」がっしりした子。体より大きい編んだ背負いかご
+  // （上が広く下がすぼまる形。黄土色の太い縁と、黄土色・こげ茶の市松の編み目）を背負い、
+  // かごの縁が頭の後ろ（上）と左右からのぞく。さび赤のバンダナ（右下はこげ茶の影）、
+  // 大きな目（光の点つき）と小さな口、藍色のポンチョ（右側は濃い藍の影、こげ茶の背負いひも2本、
+  // すそにさび赤の縁どり）、太めの短い足と茶色の長靴。正面向き。
+  mokko: {
+    palette: {
+      o: '#2b2340', // 輪郭と黒目（濃い藍）
+      s: '#f3c49a', // 肌
+      w: '#ffffff', // 目の光
+      r: '#b8442e', // バンダナとポンチョの縁どり（さび赤）
+      n: '#4d5ec2', // ポンチョ（藍色）
+      N: '#343f8c', // ポンチョの影
+      y: '#cf9a45', // かご（黄土色）
+      B: '#7b4a28', // かごの編み目・長靴・バンダナの影（こげ茶）
+    },
+    rows: [
+      '................',
+      '..oooooooooooo..',
+      '.oyyyyyyyyyyyyo.',
+      'oyByooooooooByBo',
+      'oByorrrrrrrroByo',
+      'oyBorrrrrrrBoyBo',
+      'oByossssssssoByo',
+      'oyBoswosswosoyBo',
+      'oByosoossoosoByo',
+      'oyBosssoosssoyBo',
+      '.oyBossssssoyBo.',
+      '..onBnnnnnNBNo..',
+      '.onnBnnnnnNBNNo.',
+      '..ornrnrnrNrNo..',
+      '...oBBBooBBBo...',
+      '....ooo..ooo....',
+    ],
+  },
+  // アイテム「ひかりの雫」：ランタンに注ぐ光のしずく。上がとがり下が丸いしずく形で、
+  // 中心が白、そのまわりが淡い金、外側がやわらかい黄色、右下に少し濃い黄の影、輪郭は暗めの琥珀色。
+  // 右上に十字のきらめき、左に小さな光の点。中央に 10×11 ドットくらいで、周りは透明。
+  lightDrop: {
+    palette: {
+      o: '#a8641c', // 輪郭（暗めの琥珀色）
+      y: '#ffd95e', // 外側（やわらかい黄色）
+      a: '#f2b13e', // 外側の影
+      g: '#fff0a8', // 内側（淡い金）ときらめきの外側
+      w: '#ffffff', // 中心ときらめきの芯
+    },
+    rows: [
+      '................',
+      '................',
+      '.......oo.......',
+      '......oyyo..g...',
+      '......oyyo.gwg..',
+      '..w..oyyyyo.g...',
+      '....oyyggyyo....',
+      '...oyggggggyo...',
+      '...oyggwwggyo...',
+      '...oygwwwwgao...',
+      '...oyggwwggao...',
+      '....oyaggaao....',
+      '.....oooooo.....',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+  // アイテム「ひだまりの実」：HP が戻る木の実。丸いだいだい〜朱色の実（右下は濃い朱の影）、
+  // 左上に明るい面とつやの白い点、上に短い茶色の枝と緑の葉1枚（ふちは濃い緑）。周りは透明。
+  sunBerry: {
+    palette: {
+      o: '#7a2c1c', // 実の輪郭
+      R: '#f57a32', // 実（だいだい〜朱色）
+      D: '#cf4a26', // 実の影
+      L: '#ffb07a', // 実の明るい面
+      w: '#ffffff', // つや
+      G: '#58b05a', // 葉
+      g: '#2f7a3c', // 葉のふちと影
+      b: '#7a5030', // 枝
+    },
+    rows: [
+      '................',
+      '......b...ggg...',
+      '.......bgGGGGg..',
+      '.......bgggg....',
+      '.....oobooo.....',
+      '....oRLRRRRo....',
+      '...oRLwLRRRRo...',
+      '...oRLLRRRRDo...',
+      '...oRRRRRRRDo...',
+      '...oRRRRRRDDo...',
+      '...oDRRRRDDDo...',
+      '....oDDRDDDo....',
+      '.....oooooo.....',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+  // アイテム「星見の砂」：その階の地図が分かる砂。コルクの栓をした小さなガラスの小びん
+  // （左に縦の光の筋、上のほうは空の水色のガラス）に、青紫の砂（右下は藍の影）と
+  // 白い星のような点が3つ。周りは透明。
+  starSand: {
+    palette: {
+      o: '#4a5878', // びんの輪郭（青みの灰色）
+      c: '#e2f2fa', // ガラスの光の筋
+      e: '#a8c4dc', // 空のガラス
+      C: '#d0a06a', // コルク
+      K: '#8a6440', // コルクの輪郭と影
+      s: '#6a62d4', // 砂（青紫）
+      S: '#3c3a92', // 砂の影（藍）
+      w: '#ffffff', // 星の点
+    },
+    rows: [
+      '................',
+      '................',
+      '......KCCK......',
+      '......KCKK......',
+      '.....oooooo.....',
+      '......oceo......',
+      '.....oceeeo.....',
+      '....oceeeeeo....',
+      '....ocswssSo....',
+      '....ocsssSwo....',
+      '....ocswsSSo....',
+      '.....osSSSo.....',
+      '......oooo......',
+      '................',
+      '................',
+      '................',
+    ],
+  },
   floor: {
     palette: FLOOR_PALETTE,
     rows: [
@@ -188,7 +318,10 @@ export const SPRITES = {
 };
 
 /** キャラクター（16×16 ドット）の絵の名前 */
-export const CHARACTER_SPRITES = Object.freeze(['hero', 'shadowRat', 'lurkerCrab', 'mossTurtle']);
+export const CHARACTER_SPRITES = Object.freeze(['hero', 'shadowRat', 'lurkerCrab', 'mossTurtle', 'mokko']);
+
+/** アイテム（16×16 ドット。絵は中央に小さく描き、周りは透明）の絵の名前 */
+export const ITEM_SPRITES = Object.freeze(['lightDrop', 'sunBerry', 'starSand']);
 
 /** 絵の大きさ（ドット数。正方形なので rows の行数） */
 export function spriteSize(sprite) {

@@ -1,4 +1,4 @@
-// キーボードと画面ボタンの入力（ポイント1 詳細設計 8.3、ポイント3 詳細設計 4章）
+// キーボードと画面ボタンの入力（ポイント1 詳細設計 8.3、ポイント3 詳細設計 4章、ポイント4 詳細設計 10章・9章）
 // 押した瞬間に1回動き、押し続けると REPEAT_DELAY_MS 後から REPEAT_INTERVAL_MS ごとに繰り返す。
 // OS のキーリピートは使わない。画面のボタンは指が触れたとき（pointerdown）に動く。
 
@@ -15,7 +15,22 @@ const KEY_MAP = {
   '>': 'descend',
   Enter: 'confirm',
   m: 'sound', M: 'sound',
+  // ポイント4：持ち物、特技、閉じる、持ち物の番号
+  i: 'inventory', I: 'inventory',
+  q: 'skill', Q: 'skill',
+  Escape: 'cancel',
+  1: 'item1', 2: 'item2', 3: 'item3', 4: 'item4', 5: 'item5', 6: 'item6', 7: 'item7', 8: 'item8', 9: 'item9',
 };
+
+/** 音の解除を行うイベント（指摘 No.23）。タッチの pointerdown はユーザーの操作（user activation）にならないため、
+ * pointerup・touchend・click・keydown の処理の中でも解除する */
+export const UNLOCK_EVENTS = Object.freeze(['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']);
+
+/** 'item3' → 2（持ち物の番号。0 から）。持ち物のコマンドでなければ -1 */
+export function itemIndex(command) {
+  const m = /^item([1-9])$/.exec(command || '');
+  return m ? Number(m[1]) - 1 : -1;
+}
 
 export function keyToCommand(key) {
   return Object.prototype.hasOwnProperty.call(KEY_MAP, key) ? KEY_MAP[key] : null;
@@ -28,6 +43,7 @@ export function commandToAction(command) {
     case 'left': return { type: 'move', dx: -1, dy: 0 };
     case 'right': return { type: 'move', dx: 1, dy: 0 };
     case 'wait': return { type: 'wait' };
+    case 'skill': return { type: 'skill' };
     case 'descend':
     case 'confirm': return { type: 'descend' };
     default: return null;
@@ -86,10 +102,15 @@ export function createRepeater({ onCommand, setTimer, clearTimer }) {
 /**
  * キー入力と [data-cmd] ボタンを onCommand(command) につなぐ（詳細設計 4.3）。
  * @param {{setTimeout:Function, clearTimeout:Function}} [timers] 省略時は win のもの
+ * @param {()=>void} [onUnlock] 音の解除（ポイント4、指摘 No.23）。UNLOCK_EVENTS のそれぞれの処理の中で、ほかの処理より先に呼ぶ
  * @returns 繰り返しの仕組み（Repeater）
  */
-export function bindInput(win, root, onCommand, timers) {
+export function bindInput(win, root, onCommand, timers, onUnlock) {
   const t = timers || win;
+  if (onUnlock) {
+    // window の捕捉（capture）の段階で呼ぶので、ボタンやキーの処理より先に解除が済む
+    for (const type of UNLOCK_EVENTS) win.addEventListener(type, () => onUnlock(), { capture: true, passive: true });
+  }
   const repeater = createRepeater({
     onCommand,
     setTimer: (f, ms) => t.setTimeout(f, ms),

@@ -1,4 +1,4 @@
-// 敵の生成と行動（ポイント1 詳細設計 6章、ポイント2 詳細設計 4章）
+// 敵の生成と行動（ポイント1 詳細設計 6章、ポイント2 詳細設計 4章、ポイント4 詳細設計 2.3）
 import {
   MONSTERS_BASE, MONSTERS_MAX, CHASE_DISTANCE, WANDER_CHANCE,
   CRAB_WAKE_DISTANCE, CRAB_STEPS, TILE_STAIRS, DIRS,
@@ -112,6 +112,7 @@ function monsterAttack(state, monster, ctx, lunge = false) {
   const events = lunge ? ['lunge', 'hurt'] : ['hurt'];
   if (killed) {
     addMessage(state, 'あなたは倒れた……');
+    state.killer = monster.name;
     events.push('playerKilled');
   }
   return events;
@@ -211,11 +212,41 @@ function turtleAct(state, monster, dist, ctx) {
 const BEHAVIORS = { shadowRat: ratAct, lurkerCrab: crabAct, mossTurtle: turtleAct };
 
 /**
+ * 詰め寄り（ポイント4 詳細設計 2.3）：主人公がその場で1ターン使ったとき（待つ・アイテム・特技）、
+ * 追ってきている敵は、そのターンの行動のあとにもう1歩近づく。
+ * 主人公が歩けば「主人公1歩＋敵1歩」、その場で使えば「敵2歩」となり、間合いの偶奇が変わらない。
+ * @returns {boolean} 詰め寄ったら true
+ */
+function closeInStep(state, monster, dist, ctx, wasChasing, events) {
+  if (!ctx || !ctx.closeIn || !wasChasing || state.player.hp <= 0) return false;
+  if (events.includes('hurt') || events.includes('wake') || events.includes('hide')) return false;
+  if (isAdjacent(state, monster)) return false;
+  const d = distAt(state, dist, monster);
+  if (d < 0 || d > CHASE_DISTANCE) return false;
+  return chaseStep(state, monster, dist);
+}
+
+/** そのターンの行動の前に、この敵が主人公を追っているか */
+function isChasing(state, monster, dist) {
+  if (monster.kind === 'lurkerCrab' && !monster.awake) return false;
+  const d = distAt(state, dist, monster);
+  return d >= 0 && d <= CHASE_DISTANCE;
+}
+
+/**
  * 敵1体の行動。種類ごとの行動に振り分ける。メッセージは state.messages に加える。
- * @param {{waited:boolean, details:Array}} [ctx] そのターンの文脈（ポイント3）。ないときは踏み込みなし、details なし
+ * @param {{waited:boolean, closeIn?:boolean, closedIn?:number[], details:Array}} [ctx] そのターンの文脈（ポイント3・4）。
+ *   ないときは踏み込みなし、詰め寄りなし、details なし
  * @returns {string[]} 出来事
  */
 export function monsterAct(state, monster, dist, ctx) {
   const act = BEHAVIORS[monster.kind] || ratAct;
-  return act(state, monster, dist, ctx);
+  const wasChasing = isChasing(state, monster, dist);
+  const events = act(state, monster, dist, ctx);
+  if (closeInStep(state, monster, dist, ctx, wasChasing, events)) {
+    if (ctx.closedIn) ctx.closedIn.push(monster.id);
+    const base = events.filter((e) => e !== 'stay' && e !== 'rest');
+    return afterStep(state, monster, ctx, [...base, 'closeIn']);
+  }
+  return events;
 }

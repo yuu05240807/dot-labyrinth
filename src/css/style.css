@@ -125,7 +125,7 @@ button {
 #map {
   display: block;
   width: 100%;
-  max-width: max(220px, calc((100vh - 430px) * 240 / 176));
+  max-width: max(200px, calc((100vh - 456px) * 240 / 176));
   height: auto;
   margin: 0 auto;
   aspect-ratio: 240 / 176;
@@ -216,7 +216,12 @@ button {
 .dpad .right { grid-column: 3; grid-row: 2; }
 .dpad .down { grid-column: 2; grid-row: 3; }
 
-.btn-descend { width: 84px; height: 110px; font-size: 16px; font-weight: bold; color: var(--muted); }
+.side-buttons { display: grid; grid-template-rows: repeat(3, 52px); gap: 6px; }
+.btn-side { width: 84px; height: 52px; font-size: 15px; font-weight: bold; color: var(--muted); }
+.btn-skill, .btn-bag { background: var(--button); border: 2px solid #4a4466; border-radius: 10px; color: var(--text); line-height: 1.1; }
+.btn-skill:active, .btn-bag:active { background: #443d60; }
+.btn-skill.used { color: #6b6480; }
+.btn-side small { display: block; font-size: 11px; font-weight: normal; color: var(--muted); }
 .btn-descend.ready {
   background: var(--accent);
   border-color: #fff3c4;
@@ -231,6 +236,7 @@ button {
 .overlay {
   position: fixed;
   inset: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -272,3 +278,79 @@ button {
   .messages-box { height: calc(8 * 1.5em + 14px); }
   .controls { justify-content: flex-start; }
 }
+
+/* ---------- ポイント4：ともしび、タイトルの追加、キャラ選択、持ち物 ---------- */
+.hud-lantern { white-space: nowrap; font-size: 13px; color: #ffd95e; min-width: 3.6em; font-variant-numeric: tabular-nums; }
+.lanternbar { flex: 1; height: 6px; background: #000; border-radius: 3px; overflow: hidden; }
+#hud-lanternbar { height: 100%; width: 100%; background: #ffd95e; }
+.hud-lantern-word { white-space: nowrap; font-size: 13px; min-width: 4em; text-align: right; }
+.hud-lantern.low, .hud-lantern-word.low { color: #e6c440; }
+.hud-lantern.critical, .hud-lantern-word.critical { color: #ff7a5c; }
+.hud-lantern.out, .hud-lantern-word.out { color: #8c84a3; }
+
+.continue-info { margin: -8px 0 0; color: var(--muted); font-size: 14px; }
+.title-row { display: flex; gap: 10px; }
+.btn-reset { height: 32px; padding: 0 12px; font-size: 13px; color: var(--muted); }
+.btn-reset.confirm { color: #ff7a5c; border-color: #ff7a5c; }
+.save-note { margin: -6px 0; color: var(--muted); font-size: 12px; }
+
+#screen-select {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-height: calc(100vh - 16px);
+  justify-content: center;
+}
+.select-title { margin: 0; color: var(--accent); font-size: 24px; }
+.char-list { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 440px; }
+.char-card {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 4px 12px;
+  align-items: center;
+  text-align: left;
+  background: var(--panel);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.char-card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(232, 184, 74, 0.35); }
+.char-card.locked { color: var(--muted); }
+.char-card canvas { grid-row: 1 / span 4; image-rendering: pixelated; }
+.char-card .c-name { font-size: 17px; font-weight: bold; color: var(--text); }
+.char-card.locked .c-name { color: var(--muted); }
+.char-card .c-new { color: #ff7a5c; font-size: 12px; margin-left: 6px; }
+.char-card .c-line b { color: var(--accent); font-weight: bold; }
+.char-card .c-rec { color: var(--muted); font-size: 12px; }
+.select-warn { margin: 0; color: #ff7a5c; font-size: 13px; }
+.select-buttons { display: flex; gap: 12px; align-items: center; }
+.btn-back { height: 40px; padding: 0 16px; font-size: 15px; color: var(--text); }
+.select-help { margin: 0; color: var(--muted); font-size: 12px; }
+
+.inventory-panel { width: min(420px, 100%); text-align: left; }
+.inventory-panel h2 { color: var(--accent); font-size: 20px; }
+.inv-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.inv-list button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1.6em 32px 1fr;
+  gap: 2px 8px;
+  align-items: center;
+  text-align: left;
+  background: var(--button);
+  border: 2px solid #4a4466;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.inv-list button:active { background: #443d60; }
+.inv-list .i-no { color: var(--accent); font-weight: bold; grid-row: 1 / span 2; }
+.inv-list canvas { grid-row: 1 / span 2; image-rendering: pixelated; }
+.inv-list .i-name { font-weight: bold; font-size: 15px; }
+.inv-list .i-desc { color: var(--muted); font-size: 12px; grid-column: 3; }
+.inv-empty, .inv-help { color: var(--muted); font-size: 13px; margin: 6px 0; }
+.go-unlock { color: var(--accent); font-weight: bold; margin: 0 0 12px; }
+.go-buttons { display: flex; gap: 12px; justify-content: center; align-items: center; }
